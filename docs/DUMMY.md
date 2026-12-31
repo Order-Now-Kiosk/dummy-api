@@ -154,6 +154,8 @@ POST /__dummy/reset                       처음으로
 - 끊긴 기기에는 `x-errors`에 `DEVICE_REVOKED`가 있는 요청만 그렇게 답한다. 나머지는 `UNAUTHENTICATED`이고, 토큰을 다시 달라고 하면 `DEVICE_REVOKED`가 온다.
 - 기기 서명은 ES256이고 메시지는 `{deviceId}.{signedAt}.{nonce}`다. 서명은 `r`과 `s`를 이은 64바이트를 base64url로 적는다. 안드로이드의 `Signature`는 DER을 주므로 바꿔서 보낸다.
 - 소켓의 `protocols`는 `["ordernow.v1", "bearer.{토큰}"]`.
+- `reportPaymentResult`의 `maskedPan`은 **가린 번호만** 받는다. 앞 여섯 자리와 뒤 네 자리까지만 보이고, 그 사이는 `*`(또는 `x` `X` `●` `•`) 네 개 이상이다. 붙임표와 빈칸은 세지 않는다. `1234-56**-****-7890`, `****-****-****-7890`은 되고 `1234-5678-****-7890`은 안 된다. 번호를 모르면 `null`이거나 뺀다. 빈 글도 안 된다.
+- 이 모양이 아니면 `INVALID_REQUEST`(`errors[0].field`가 `maskedPan`)이고 어디에도 남기지 않는다. 결제는 그대로이므로 가려서 같은 `Idempotency-Key`로 다시 보내면 된다.
 
 ## 8. 파일로 있는 읽기 주소
 

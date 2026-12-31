@@ -10,6 +10,9 @@ import {dummyRoute} from './dummy.mjs';
 import {verifySignature} from './devices.mjs';
 import {handlers} from './handlers.mjs';
 
+/** 가린 카드번호. 앞 여섯 자리와 뒤 네 자리까지만 보이고 그 사이는 가렸다. 붙임표와 빈칸은 세지 않는다 */
+const MASKED=/^\d{0,6}[*xX●•]{4,}[\d*xX●•]{0,4}$/;
+
 export function memoryStore(text=null){let rev=0;return {rev:()=>rev,read:()=>text,write:t=>{text=t;return ++rev},lock:fn=>fn()}}
 
 export function createEngine({contract,store=memoryStore(),now=Date.now,base='',crossDevice=false,verify=verifySignature,onError=()=>{}}){
@@ -43,6 +46,8 @@ export function createEngine({contract,store=memoryStore(),now=Date.now,base='',
    const v=coerce(p.schema,raw,schemas);bad.push(...check(p.schema,v,schemas,p.name));if(p.in==='path')params[p.name]=v;if(p.in==='query')query[p.name]=v}
   if(op.body){const [type,schema]=Object.entries(op.body.types)[0];
    if(body==null){if(op.body.required)bad.push({field:'',code:'INVALID_REQUEST',message:`본문이 없어요 (${type})`})}else bad.push(...check(schema,body,schemas))}
+  /* 요청을 기억하기 전에 거른다. 그래야 전체 번호가 같은 요청의 기억에도 남지 않고, 가려서 같은 키로 다시 보낼 수 있다 */
+  if(op.id==='reportPaymentResult'&&typeof body?.maskedPan==='string'&&!MASKED.test(body.maskedPan.replace(/[- ]/g,'')))bad.push({field:'maskedPan',code:'INVALID_REQUEST',message:'가린 카드번호만 받아요'});
   if(bad.length)fail('INVALID_REQUEST',{errors:bad.slice(0,20)});
   return query;
  }
