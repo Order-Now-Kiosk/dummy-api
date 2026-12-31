@@ -3,7 +3,7 @@ import {fail} from './core.mjs';
 import {CONTROL,STORES} from './stores.mjs';
 import {accept,ready,pickedUp,orderView} from './orders.mjs';
 import {claimedElsewhere} from './handoff.mjs';
-import {setStockNow} from './menu.mjs';
+import {setStockNow,checkTarget} from './menu.mjs';
 
 const bad=(field,message)=>fail('INVALID_REQUEST',{errors:[{field,code:'INVALID_REQUEST',message}]});
 const FLAGS=['voice','handoff','camera','newLayout'],SWITCH={preorder:'preorderEnabled',appPayment:'appPaymentEnabled',cash:'cashEnabled'};
@@ -17,7 +17,7 @@ const ROUTES={
  'GET /__dummy/control':x=>[200,x.db.control],
  'PUT /__dummy/control':(x,{body})=>{for(const [k,v] of Object.entries(body||{})){if(!(k in CONTROL)||typeof v!==typeof CONTROL[k]||v<0)bad(k,'없는 칸이거나 모양이 달라요');x.db.control[k]=v}return [200,x.db.control]},
  'POST /__dummy/orders/:orderId/advance':(x,{params})=>{const o=x.db.orders[params.orderId],next={ACCEPTANCE_PENDING:accept,ACCEPTED:ready,READY:pickedUp}[o?.status];if(!o)fail('NOT_FOUND');if(!next)fail('ORDER_STATE');next(x,o);return [200,orderView(x,o)]},
- 'PUT /__dummy/stock/:storeId/:targetKey':(x,{params,body})=>{if(typeof body?.soldOut!=='boolean')bad('soldOut','true 나 false');return [200,setStockNow(x,params.storeId,params.targetKey,body.soldOut)]},
+ 'PUT /__dummy/stock/:storeId/:targetKey':(x,{params,body})=>{if(typeof body?.soldOut!=='boolean')bad('soldOut','true 나 false');x.store(params.storeId);checkTarget(x,params.storeId,params.targetKey);return [200,setStockNow(x,params.storeId,params.targetKey,body.soldOut)]},
  'PUT /__dummy/stores/:storeId':(x,{params,body})=>{
   const s=x.store(params.storeId),caps=body?.capabilities||{};
   for(const [k,v] of Object.entries(caps)){if(k==='handoffWays'?!(v===null||Array.isArray(v)):!(FLAGS.includes(k)||k in SWITCH)||typeof v!=='boolean')bad('capabilities.'+k,'없는 칸이거나 모양이 달라요')}
