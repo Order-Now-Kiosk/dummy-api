@@ -73,7 +73,7 @@ export function placeOrder(x,cart,session,{fulfillment,handoff=null,deviceId=ses
  const o={orderId:x.id('ord'),storeId:cart.storeId,cartId:cart.cartId,cartRevision:cart.revision,catalogVersion:cart.catalogVersion,sessionId:session.sessionId,channel:session.channel,deviceId,deviceLabel:deviceLabel??x.db.devices[deviceId]?.label??null,ownerId:handoff?.ownerId??session.ownerId,handoffId:handoff?.handoffId??null,fulfillment,status:'PAYMENT_PENDING',revision:1,
   lines:cart.lines.map((l,i)=>({lineNo:i+1,itemId:l.itemId,...labels(catalog,l.itemId,l.options),options:clone(l.options),quantity:l.quantity,unitPriceWon:l.unitPriceWon,lineAmountWon:l.unitPriceWon*l.quantity})),
   totalWon:cartTotal(cart),ticket:null,recallCount:0,hint:handoff?.hint??null,createdAt:x.now,paidAt:null,acceptedAt:null,readyAt:null,pickedUpAt:null,businessDate:x.businessDate(cart.storeId)};
- if(handoff){handoff.currentOrderId=o.orderId;handoff.revision++}
+ if(handoff)handoff.currentOrderId=o.orderId;
  return x.db.orders[o.orderId]=o;
 }
 export function cancelUnpaid(x,o,event,reason){

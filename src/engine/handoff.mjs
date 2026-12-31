@@ -10,7 +10,7 @@ const REF_MS=60e3,SKEW_MS=60e3,LIVE=['PENDING','CLAIMED'],EDITOR={PENDING:null,C
 
 export function handoffView(x,h){
  const o=x.db.orders[h.currentOrderId];
- return {handoffId:h.handoffId,status:h.status,storeId:h.storeId,deviceId:h.deviceId,deviceLabel:h.deviceLabel,textLevel:h.textLevel,cart:h.paidCart||cartView(x,x.db.carts[h.cartId]),editableBy:h.status in EDITOR?EDITOR[h.status]:'APP',currentOrderId:o?.orderId??null,currentOrderStatus:o?.status??null,expiresAt:iso(h.expiresAt)};
+ return {handoffId:h.handoffId,status:h.status,storeId:h.storeId,deviceId:h.deviceId,deviceLabel:h.deviceLabel,...(h.textLevel&&{textLevel:h.textLevel}),cart:h.paidCart||cartView(x,x.db.carts[h.cartId]),editableBy:h.status in EDITOR?EDITOR[h.status]:'APP',currentOrderId:o?.orderId??null,currentOrderStatus:o?.status??null,expiresAt:iso(h.expiresAt)};
 }
 const changed=(x,h)=>x.emit(h.storeId,'handoff.changed',h.handoffId,h.revision,['kiosk:'+h.deviceId,'owner:'+h.ownerId],{handoffId:h.handoffId,status:h.status,currentOrderId:h.currentOrderId});
 export const pendingData=(x,h)=>{const c=x.db.carts[h.cartId];return {handoffId:h.handoffId,connectRef:h.connectRef,itemCount:c.lines.reduce((n,l)=>n+l.quantity,0),totalWon:cartTotal(c),expiresAt:iso(h.expiresAt)}};

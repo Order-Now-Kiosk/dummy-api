@@ -35,10 +35,11 @@ const touch=(a,b)=>a[0]<b[1]&&b[0]<a[1],inside=(a,b)=>b[0]<=a[0]&&a[1]<=b[1];
 /* 한마디를 시킨 일마다 나눈다. “쿠키 하나 주고 / 화장실은 어디예요?” */
 function clauses(raw,ctx){
  const out=[];let cur=[];const named=ws=>namesIn(plain(ws.join('')),ctx.seed).length>0,flush=()=>{if(cur.length)out.push(cur.join(' '));cur=[]};
- for(const w of raw.normalize('NFC').split(/\s+/).filter(Boolean)){
+ const all=raw.normalize('NFC').split(/\s+/).filter(Boolean),asks=t=>TOPICS.some(([,r])=>r.test(t))&&!optionsIn(t,ctx.seed.groups).length;
+ for(const [i,w] of all.entries()){
   if(w==='그리고'){flush();continue}
   cur.push(w);const p=plain(w),t=plain(cur.join(''));
-  if(/(얼마고|어디고|이고요|취소하고)$/.test(p)||/^(포장|먹고).*고$/.test(t)||/[.?!]$/.test(w)&&t.length>2||/(주고|주시고요?|주세요|줘요?|주이소)$/.test(p)&&named(cur)
+  if(/(얼마고|어디고|이고요|취소하고)$/.test(p)||/^(포장|먹고).*고$/.test(t)||/[.?!]$/.test(w)&&t.length>2||/(주고|주시고요?|주세요|줘요?|주이소)$/.test(p)&&(named(cur)||ctx.cart.length&&asks(plain(all.slice(i+1).join(''))))
    ||/(은|는|을|를|도)?빼고$/.test(t)&&namesIn(t,ctx.seed).some(n=>n.s[0]===0&&/^(은|는|을|를|도)?빼고$/.test(t.slice(n.s[1]))&&ctx.cart.some(l=>l.itemId===n.itemId)))flush();
  }
  flush();return out;

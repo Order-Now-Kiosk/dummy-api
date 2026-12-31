@@ -2,10 +2,12 @@
 import assert from 'node:assert/strict';
 import {createEngine,memoryStore} from '../../src/engine/index.mjs';
 import {check} from '../../src/engine/schema.mjs';
+import fs from 'node:fs';
 import {newId} from '../../src/engine/util.mjs';
 import {loadContract} from '../../tools/contract.mjs';
 
 export const START=Date.parse('2026-12-31T03:00:00.000Z');
+const EVENTS=JSON.parse(fs.readFileSync(new URL('../../contracts/events.json',import.meta.url))).realtime;
 const ALWAYS=['INVALID_REQUEST','NOT_FOUND','UNAUTHENTICATED','INTERNAL'];
 
 export function world({crossDevice=true,contract=loadContract(),start=START}={}){
@@ -31,7 +33,7 @@ export function world({crossDevice=true,contract=loadContract(),start=START}={})
      return r},
     async call(method,path,body,o){const r=await me.raw(method,path,body,o);assert.ok(r.status<400,`${method} ${path} → ${r.status} ${JSON.stringify(r.body)}`);return r.body},
     async fails(code,method,path,body,o){const r=await me.raw(method,path,body,o);assert.equal(r.body?.code,code,`${method} ${path} → ${r.status} ${JSON.stringify(r.body)}`);assert.equal(r.status,contract.errors[code].http);return r.body},
-    async listen(path){const events=[],s=await engine.openSocket({path,protocols:['ordernow.v1','bearer.'+me.token]},{send:m=>events.push(m==='pong'?m:JSON.parse(m)),close:(code,reason)=>events.push({closed:code,reason})});assert.ok(!s.error,s.error);s.start();return Object.assign(events,{socket:s,of:type=>events.filter(e=>e.type===type)})},
+    async listen(path){const events=[],s=await engine.openSocket({path,protocols:['ordernow.v1','bearer.'+me.token]},{send:m=>{if(m==='pong')return events.push(m);const e=JSON.parse(m),known=EVENTS.find(k=>k.type===e.type);assert.ok(known,`events.json 에 없는 ${e.type}`);assert.deepEqual(check(known.data,e.data,contract.schemas),[],e.type);events.push(e)},close:(code,reason)=>events.push({closed:code,reason})});assert.ok(!s.error,s.error);s.start();return Object.assign(events,{socket:s,of:type=>events.filter(e=>e.type===type)})},
     add:(cart,lines,more={})=>{const actionId=w.id('act');return me.call('POST',`/v1/carts/${cart.cartId}/commands`,{op:'ADD',actionId,expectedRevision:cart.revision??cart.cartRevision,source:'TOUCH',lines,...more},{key:actionId})},
     change:(cart,body)=>{const actionId=w.id('act');return me.raw('POST',`/v1/carts/${cart.cartId}/commands`,{actionId,expectedRevision:cart.revision,source:'TOUCH',...body},{key:actionId})}};
    /** 말 한마디. 말뜻은 서버가 규칙으로 읽는다 */
