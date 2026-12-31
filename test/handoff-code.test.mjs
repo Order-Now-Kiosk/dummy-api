@@ -28,8 +28,8 @@ test('여섯 줄까지: 흔한 장바구니는 모두, 아무렇게나 고른 �
   for(let n=0;n<500;n++){
    const a=Array.from({length:6},()=>row(usual,2)),b=Array.from({length:6},()=>row(list,3));
    for(const [ls,hit] of [[a,()=>plain++],[b,()=>any++]]){const code=make(storeId,ls);if(!code)continue;assert.equal(key(open(storeId,code).lines),key(ls));hit();
-    /* 흔한 여섯 줄은 시계가 몇 바퀴를 돌아도 오래된 것으로 보인다 */
-    if(ls===a)for(let turns=1;turns<2**14;turns*=2)assert.ok(open(storeId,code,NOW+turns*TURN).ageMs>120e3,`${key(ls)} ${turns}바퀴 뒤`)}}
+    /* 꽉 찬 코드도 시계가 몇 바퀴를 돌든 다시 살아나지 않는다 */
+    for(const turns of [1,2,3,4,8,64,1000])for(const off of [-40e3,0,100e3]){const old=open(storeId,code,NOW+turns*TURN+off);assert.ok(!old||old.ageMs>120e3,`${key(ls)} ${turns}바퀴 뒤`)}}}
   t.diagnostic(`${storeId}: 추가 선택 없는 여섯 줄 ${plain}/500, 아무 선택이나 여섯 줄 ${any}/500`);assert.equal(plain,500);}
 });
 test('시계가 한 바퀴 도는 때를 사이에 두고도 나이가 맞다',()=>{
@@ -44,9 +44,9 @@ test('한 글자라도 바뀌면, 다른 매장이면, 메뉴판이 바뀌면 �
 });
 
 /** 휴대폰의 더미와 키오스크의 더미. 시계는 함께 간다 */
-async function pair(lines,skewMs=0){
- const phone=world({crossDevice:false}),shop=world({crossDevice:false,start:phone.now+skewMs}),g=await phone.guest(),k=await shop.device(),s=await g.call('POST','/v1/sessions',{storeId:'coffee',channel:'APP',fulfillment:'TAKEOUT',atStore:true}),cart=await g.add(s,lines);
- const r=await g.raw('POST','/v1/handoff-codes',{cartId:cart.cartId,expectedRevision:cart.revision,textLevel:3}),session=async()=>{await k.login();return k.call('POST','/v1/sessions',{storeId:'coffee',channel:'KIOSK'})};
+async function pair(lines,skewMs=0,storeId='coffee'){
+ const phone=world({crossDevice:false}),shop=world({crossDevice:false,start:phone.now+skewMs}),g=await phone.guest(),k=await shop.device(storeId),s=await g.call('POST','/v1/sessions',{storeId,channel:'APP',fulfillment:'TAKEOUT',atStore:true}),cart=await g.add(s,lines);
+ const r=await g.raw('POST','/v1/handoff-codes',{cartId:cart.cartId,expectedRevision:cart.revision,textLevel:3}),session=async()=>{await k.login();return k.call('POST','/v1/sessions',{storeId,channel:'KIOSK'})};
  return {phone,shop,g,k,cart,note:r.headers['x-dummy-note'],...r.body,session,claim:async s=>k.raw('POST','/v1/handoff-codes/claim',{sessionId:s.sessionId,code:r.body.code}),pass:async ms=>{await phone.pass(ms);await shop.pass(ms)}};
 }
 const TWO=[{itemId:'ame',options:{temp:['ice'],size:['l']},quantity:1},{itemId:'latte',options:{temp:['hot'],size:['m']},quantity:2}];
@@ -62,8 +62,14 @@ test('넘겨서 결제하면 양쪽에서 같은 번호가 나온다. 같은 요
 test('시간: 60초와 시계 차이 60초까지 받는다',async()=>{
  for(const [skew,wait,want] of [[0,55e3,200],[-50e3,0,200],[50e3,55e3,200],[0,130e3,410],[-70e3,0,410]]){const p=await pair(TWO,skew);await p.pass(wait);assert.equal((await p.claim(await p.session())).status,want,`시계 차이 ${skew/1e3}초, ${wait/1e3}초 뒤`)}
 });
+test('네 줄까지는 가장 드문 선택을 가장 많이 담아도 들어간다',()=>{
+ for(const storeId of Object.keys(seeds)){const most=c=>seeds[storeId].items.find(i=>i.itemId===c.itemId).maxQuantity,{list}=choices(seeds[storeId]),rare=list.filter(c=>c.w===Math.min(...list.map(c=>c.w)));for(let i=0;i<rare.length;i++)assert.ok(make(storeId,[0,1,2,3].map(n=>{const c=rare[(i+n*7)%rare.length];return {...c,quantity:most(c)}}),{hint:63,textLevel:3}))}
+});
+/* 고른 것이 많아 22자가 꽉 차는 여섯 줄 */
+const line=(itemId,quantity,pack,drink,minus,plus)=>({itemId,options:{pack:[pack],drink:[drink],minus,...(plus&&{plus})},quantity});
+const FULL=[line('hot',3,'set','cider',['pi','sa'],['ch','pt']),line('dbul',2,'big','cider',['on','sa'],['ch','pt']),line('cheese',1,'set','cola',['pi','sa']),line('egg',3,'set','zero',['on','pi'],['ch']),line('hot',2,'set','zero',['on','sa']),line('hot',1,'set','cola',['on','pi','sa'],['ch','pt'])];
 test('만료된 코드는 며칠 뒤에도 다시 살아나지 않는다',async()=>{
- for(const wait of [TURN,2*TURN,3*TURN,7*TURN,24*TURN]){const p=await pair(TWO);await p.pass(wait);assert.equal((await p.claim(await p.session())).body.code,'HANDOFF_EXPIRED',`${(wait/36e5).toFixed(1)}시간 뒤`)}
+ for(const [lines,storeId] of [[TWO,'coffee'],[FULL,'burger']])for(const wait of [0,TURN,2*TURN,3*TURN,7*TURN,24*TURN]){const p=await pair(lines,0,storeId);assert.equal(p.note,undefined);await p.pass(wait);assert.equal((await p.claim(await p.session())).status,wait?410:200,`${storeId} ${(wait/36e5).toFixed(1)}시간 뒤`)}
 });
 test('키오스크가 읽었다는 알림도 60초까지만 받는다. 이미 받은 것은 그대로 알려 준다',async()=>{
  const late=await pair(TWO);await late.pass(61e3);assert.equal((await late.phone.dummy('POST','handoffs/claimed',{code:late.code})).code,'HANDOFF_EXPIRED');
