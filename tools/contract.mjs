@@ -5,7 +5,7 @@ import {STORES} from '../src/engine/stores.mjs';
 
 const file=name=>new URL('../contracts/'+name,import.meta.url),json=name=>JSON.parse(fs.readFileSync(file(name),'utf8'));
 const NOTES=new Set(['description','example','examples','title','summary']);
-/** 설명과 예시를 뺀 계약. 다리의 크기를 줄인다 */
+/** 설명과 예시를 뺀 계약. 다리의 크기를 줄인다. 메뉴판 같은 자료에도 title 이 있으므로 ops 와 schemas 에만 쓴다 */
 const bare=(v,inProps)=>Array.isArray(v)?v.map(x=>bare(x)):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).filter(([k])=>inProps||!NOTES.has(k)).map(([k,x])=>[k,bare(x,k==='properties')])):v;
 const used=(v,schemas,seen=new Set())=>{if(v&&typeof v==='object')for(const [k,x] of Object.entries(v))if(k==='$ref'){const n=x.split('/').pop();if(schemas[n]&&!seen.has(n)){seen.add(n);used(schemas[n],schemas,seen)}}else used(x,schemas,seen);return seen};
 
@@ -24,5 +24,5 @@ export function loadContract({slim=false}={}){
  for(const o of ops)delete o.responses;
  const need=used(ops,schemas),states=Object.fromEntries(Object.entries(parts.states).filter(([k])=>k!=='kioskScreen').map(([k,m])=>[k,{transitions:m.transitions.map(({from,event,to})=>({from,event,to}))}]));
  const {about,say,hintBoost,...hints}=parts.hints;
- return bare({ops,schemas:Object.fromEntries([...need].map(n=>[n,schemas[n]])),...parts,states,hints:{...hints,say}});
+ return {ops:bare(ops),schemas:bare(Object.fromEntries([...need].map(n=>[n,schemas[n]])),true),...parts,states,hints:{...hints,say}};
 }
