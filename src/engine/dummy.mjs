@@ -1,0 +1,38 @@
+/* 더미에만 있는 주소 /__dummy/*. 규약은 docs/DUMMY.md 4절 */
+import {fail} from './core.mjs';
+import {CONTROL,STORES} from './stores.mjs';
+import {accept,ready,pickedUp,orderView} from './orders.mjs';
+import {claimedElsewhere} from './handoff.mjs';
+import {setStockNow} from './menu.mjs';
+
+const bad=(field,message)=>fail('INVALID_REQUEST',{errors:[{field,code:'INVALID_REQUEST',message}]});
+const CAPS=['voice','handoff','camera','newLayout','preorder','appPayment','cash'],FLAGS=['voice','handoff','camera','newLayout'];
+const storeState=(x,storeId)=>{const s=x.store(storeId);return {storeId,label:x.storeLabel(storeId),open:x.open(storeId),capabilities:x.capabilities(storeId),soldOut:x.stock(storeId).filter(t=>t.soldOut).map(t=>t.targetKey),events:s.seq}};
+
+const ROUTES={
+ 'GET /__dummy/state':x=>[200,{now:x.at(),control:x.db.control,stores:STORES.map(s=>storeState(x,s.storeId)),
+  devices:Object.values(x.db.devices).filter(d=>!d.revokedAt).map(d=>({deviceId:d.deviceId,storeId:d.storeId,label:d.label,problem:d.problem})),
+  orders:Object.values(x.db.orders).sort((a,b)=>b.createdAt-a.createdAt).slice(0,20).map(o=>({orderId:o.orderId,storeId:o.storeId,status:o.status,number:o.ticket?.number??null,totalWon:o.totalWon,createdAt:x.at(o.createdAt)})),
+  help:Object.values(x.db.help).filter(h=>h.status!=='DONE').map(h=>({helpId:h.helpId,storeId:h.storeId,kind:h.kind,status:h.status})),faults:x.db.faults}],
+ 'GET /__dummy/control':x=>[200,x.db.control],
+ 'PUT /__dummy/control':(x,{body})=>{for(const [k,v] of Object.entries(body||{})){if(!(k in CONTROL)||typeof v!==typeof CONTROL[k]||v<0)bad(k,'없는 칸이거나 모양이 달라요');x.db.control[k]=v}return [200,x.db.control]},
+ 'POST /__dummy/orders/:orderId/advance':(x,{params})=>{const o=x.db.orders[params.orderId],next={ACCEPTANCE_PENDING:accept,ACCEPTED:ready,READY:pickedUp}[o?.status];if(!o)fail('NOT_FOUND');if(!next)fail('ORDER_STATE');next(x,o);return [200,orderView(x,o)]},
+ 'PUT /__dummy/stock/:storeId/:targetKey':(x,{params,body})=>{if(typeof body?.soldOut!=='boolean')bad('soldOut','true 나 false');return [200,setStockNow(x,params.storeId,params.targetKey,body.soldOut)]},
+ 'PUT /__dummy/stores/:storeId':(x,{params,body})=>{
+  const s=x.store(params.storeId),caps=body?.capabilities||{};
+  for(const [k,v] of Object.entries(caps)){if(k==='handoffWays'?!(v===null||Array.isArray(v)):!CAPS.includes(k)||typeof v!=='boolean')bad('capabilities.'+k,'없는 칸이거나 모양이 달라요')}
+  if('open' in (body||{}))s.settings.paused=!body.open;
+  const before=JSON.stringify(x.capabilities(params.storeId));Object.assign(s.capabilities,caps);if(caps.handoffWays===null)delete s.capabilities.handoffWays;
+  const now=x.capabilities(params.storeId);if(before!==JSON.stringify(now))x.emit(params.storeId,'flags.changed','flags',null,['kiosk','staff'],Object.fromEntries(FLAGS.map(k=>[k,now[k]])));
+  return [200,storeState(x,params.storeId)]},
+ 'POST /__dummy/handoffs/claimed':(x,{body})=>[200,claimedElsewhere(x,body?.code)],
+ 'POST /__dummy/fail':(x,{body})=>{const {operationId,code,times=1}=body||{};if(!x.env.ops.some(o=>o.id===operationId))bad('operationId','없는 요청이에요');if(!x.env.errors[code])bad('code','없는 오류예요');x.db.faults.push({operationId,code,times});return [200,{faults:x.db.faults}]},
+ 'POST /__dummy/reset':x=>{x.out.reset=true;return [200,{ok:true}]},
+};
+const table=Object.entries(ROUTES).map(([k,run])=>{const [method,path]=k.split(' ');return {method,parts:path.split('/'),run}});
+
+export function dummyRoute(method,pathname){
+ const parts=pathname.split('/');
+ for(const r of table){if(r.method!==method||r.parts.length!==parts.length)continue;const params={};if(r.parts.every((p,i)=>p[0]===':'?(params[p.slice(1)]=decodeURIComponent(parts[i]),true):p===parts[i]))return {run:r.run,params}}
+ return null;
+}

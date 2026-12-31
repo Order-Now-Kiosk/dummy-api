@@ -1,0 +1,24 @@
+{
+  "name": "ordernow-dummy-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Order Now 더미 API 서버. 브라우저 안에서도, Node 로도 돈다",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "prestart": "node tools/build.mjs",
+    "start": "node server.mjs",
+    "build": "node tools/build.mjs",
+    "test": "node --test 'test/*.test.mjs'"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "yaml": "^2.9.1"
+  }
+}
