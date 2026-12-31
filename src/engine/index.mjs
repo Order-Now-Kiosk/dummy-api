@@ -13,7 +13,7 @@ import {handlers} from './handlers.mjs';
 export function memoryStore(text=null){let rev=0;return {rev:()=>rev,read:()=>text,write:t=>{text=t;return ++rev},lock:fn=>fn()}}
 
 export function createEngine({contract,store=memoryStore(),now=Date.now,base='',crossDevice=false,verify=verifySignature,onError=()=>{}}){
- const {ops,schemas,errors,states,seeds}=contract,env={ops,schemas,errors,states,seeds,crossDevice};
+ const {ops,schemas,errors,states,seeds,hints}=contract,env={ops,schemas,errors,states,seeds,hints,crossDevice};
  const routes=ops.map(op=>({op,parts:op.path.split('/')})),sockets=new Set(),watchers=new Set();
  let db,text,rev;
 

@@ -19,9 +19,10 @@ export function loadContract({slim=false}={}){
    params:(o.parameters||[]).map(p=>p.$ref?parameters[p.$ref.split('/').pop()]:p).map(p=>({name:p.name,in:p.in,required:!!p.required,schema:p.schema})),
    body:content.length?{required:!!o.requestBody.required,types:Object.fromEntries(content.map(([t,c])=>[t,c.schema]))}:null,
    responses:Object.fromEntries(Object.entries(o.responses).filter(([s])=>s!=='default').map(([s,r])=>[s,Object.values(r.content||{})[0]?.schema||null]))}}));
- const parts={states:json('states.json').machines,errors:Object.fromEntries(json('errors.json').errors.map(e=>[e.code,{http:e.http,screen:e.screen}])),seeds:Object.fromEntries(STORES.map(s=>[s.storeId,json(`seed/${s.storeId}.json`)]))};
+ const parts={states:json('states.json').machines,errors:Object.fromEntries(json('errors.json').errors.map(e=>[e.code,{http:e.http,screen:e.screen}])),hints:json('voice-hints.json'),seeds:Object.fromEntries(STORES.map(s=>[s.storeId,json(`seed/${s.storeId}.json`)]))};
  if(!slim)return {ops,schemas,...parts};
  for(const o of ops)delete o.responses;
  const need=used(ops,schemas),states=Object.fromEntries(Object.entries(parts.states).filter(([k])=>k!=='kioskScreen').map(([k,m])=>[k,{transitions:m.transitions.map(({from,event,to})=>({from,event,to}))}]));
- return bare({ops,schemas:Object.fromEntries([...need].map(n=>[n,schemas[n]])),...parts,states});
+ const {about,say,hintBoost,...hints}=parts.hints;
+ return bare({ops,schemas:Object.fromEntries([...need].map(n=>[n,schemas[n]])),...parts,states,hints:{...hints,say}});
 }
