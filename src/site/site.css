@@ -1,4 +1,4 @@
-:root{--ink:#16181d;--sub:#5d636e;--line:#dfe2e7;--bg:#f3f4f6;--act:#4b3fe0;--soft:#edecff;font:18px/1.65 Pretendard,"Pretendard Variable","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:var(--ink);word-break:keep-all;overflow-wrap:break-word;letter-spacing:-.012em;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+:root{--ink:#16181d;--sub:#5d636e;--line:#dfe2e7;--bg:#f3f4f6;--act:#2f45ff;--soft:#e9ecff;font:18px/1.65 Pretendard,"Pretendard Variable","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:var(--ink);word-break:keep-all;overflow-wrap:break-word;letter-spacing:-.012em;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
 *{box-sizing:border-box;margin:0}button,input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit}button{cursor:pointer;border:0;background:none}a{color:var(--act)}
 :focus-visible{outline:3px solid var(--act);outline-offset:2px}
 code,pre,textarea{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:0}
