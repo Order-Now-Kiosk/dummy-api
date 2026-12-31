@@ -34,6 +34,8 @@ export function world({crossDevice=true,contract=loadContract(),start=START}={})
     async listen(path){const events=[],s=await engine.openSocket({path,protocols:['ordernow.v1','bearer.'+me.token]},{send:m=>events.push(m==='pong'?m:JSON.parse(m)),close:(code,reason)=>events.push({closed:code,reason})});assert.ok(!s.error,s.error);s.start();return Object.assign(events,{socket:s,of:type=>events.filter(e=>e.type===type)})},
     add:(cart,lines,more={})=>{const actionId=w.id('act');return me.call('POST',`/v1/carts/${cart.cartId}/commands`,{op:'ADD',actionId,expectedRevision:cart.revision??cart.cartRevision,source:'TOUCH',lines,...more},{key:actionId})},
     change:(cart,body)=>{const actionId=w.id('act');return me.raw('POST',`/v1/carts/${cart.cartId}/commands`,{actionId,expectedRevision:cart.revision,source:'TOUCH',...body},{key:actionId})}};
+   /** 말 한마디. 말뜻은 서버가 규칙으로 읽는다 */
+   me.say=(s,text,more={})=>me.call('POST','/v1/voice/resolve',{sessionId:s.sessionId,cartId:s.cartId,expectedRevision:s.cartRevision,utteranceId:w.id('utt'),screen:'MENU',catalogVersion:s.catalogVersion,focus:null,pending:null,lastChange:null,text,ops:null,stt:null,nlu:null,...more});
    return me},
   /** 등록하고 토큰까지 받은 기기. code 가 없으면 매장의 데모 번호 */
   async device(storeId='coffee',code={coffee:'11111111',burger:'22222222',korean:'33333333'}[storeId],client='kiosk'){
@@ -42,6 +44,13 @@ export function world({crossDevice=true,contract=loadContract(),start=START}={})
    me.login=async()=>{const signedAt=new Date(now).toISOString(),nonce=crypto.randomUUID(),signature=Buffer.from(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},k.privateKey,Buffer.from(`${me.id}.${signedAt}.${nonce}`))).toString('base64url');return me.token=(await me.call('POST',`/v1/devices/${me.id}/token`,{signedAt,nonce,signature})).accessToken};
    await me.login();return me},
   async guest(){const me=w.as('android');Object.assign(me,await me.call('POST','/v1/auth/guest',{installationId:w.id('ins'),platform:'ANDROID'}));me.token=me.accessToken;return me},
+  /** 문자 인증을 마친 회원. 매장 세 곳의 점주는 01000000000 */
+  async member(phone='01012345678',me=w.as('android')){const {challengeId}=await me.call('POST','/v1/auth/phone',{phone}),r=await me.call('POST','/v1/auth/phone/verify',{challengeId,code:'123456'});me.token=r.tokens.accessToken;return Object.assign(me,r.tokens,{me:r.me})},
+  owner:()=>w.member('01000000000',w.as('manager')),
+  /** 직원 태블릿이나 번호판을 하나 더 등록한다 */
+  async extra(kind,storeId='coffee',label='직원 태블릿'){const {code}=await (await w.owner()).call('POST',`/v1/stores/${storeId}/device-codes`,{kind,label});return w.device(storeId,code,kind==='DISPLAY'?'display':'manager')},
+  /** 태블릿에서 PIN 으로 들어온 직원 */
+  async staff(name='김직원',tablet=null,storeId='coffee'){tablet??=await w.extra('STAFF_TABLET',storeId);const {staff}=await tablet.call('GET',`/v1/stores/${storeId}/staff`),me=w.as('manager'),r=await tablet.call('POST','/v1/staff/unlock',{staffId:staff.find(s=>s.displayName===name).staffId,pin:'000000'});me.token=r.tokens.accessToken;return me},
  };
  return w;
 }

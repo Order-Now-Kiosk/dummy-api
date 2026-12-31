@@ -49,7 +49,9 @@ export function createEngine({contract,store=memoryStore(),now=Date.now,base='',
  function authorize(x,op,token,storeId){
   const open=op.roles.includes('PUBLIC');
   if(open){try{x.who=x.actor(token)}catch{x.who=null}return}
-  x.who=x.actor(token)||fail('UNAUTHENTICATED');
+  /* 끊긴 기기라고 말하기로 한 요청에서만 그렇게 답한다. 다른 데서는 401 을 받고 토큰을 다시 달라고 하다가 알게 된다 */
+  try{x.who=x.actor(token)}catch(e){if(op.errors.includes(e.code))throw e}
+  if(!x.who)fail('UNAUTHENTICATED');
   if(!op.roles.some(r=>x.who.can(r,storeId))||storeId&&x.who.storeId&&x.who.storeId!==storeId)fail('FORBIDDEN');
  }
  function takeFault(x,op){const f=x.db.faults.find(f=>f.operationId===op.id);if(!f)return;if(--f.times<=0)x.db.faults.splice(x.db.faults.indexOf(f),1);fail(f.code,{},true)}

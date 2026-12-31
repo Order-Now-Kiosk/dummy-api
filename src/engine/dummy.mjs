@@ -6,7 +6,7 @@ import {claimedElsewhere} from './handoff.mjs';
 import {setStockNow} from './menu.mjs';
 
 const bad=(field,message)=>fail('INVALID_REQUEST',{errors:[{field,code:'INVALID_REQUEST',message}]});
-const CAPS=['voice','handoff','camera','newLayout','preorder','appPayment','cash'],FLAGS=['voice','handoff','camera','newLayout'];
+const FLAGS=['voice','handoff','camera','newLayout'],SWITCH={preorder:'preorderEnabled',appPayment:'appPaymentEnabled',cash:'cashEnabled'};
 const storeState=(x,storeId)=>{const s=x.store(storeId);return {storeId,label:x.storeLabel(storeId),open:x.open(storeId),capabilities:x.capabilities(storeId),soldOut:x.stock(storeId).filter(t=>t.soldOut).map(t=>t.targetKey),events:s.seq}};
 
 const ROUTES={
@@ -20,13 +20,16 @@ const ROUTES={
  'PUT /__dummy/stock/:storeId/:targetKey':(x,{params,body})=>{if(typeof body?.soldOut!=='boolean')bad('soldOut','true 나 false');return [200,setStockNow(x,params.storeId,params.targetKey,body.soldOut)]},
  'PUT /__dummy/stores/:storeId':(x,{params,body})=>{
   const s=x.store(params.storeId),caps=body?.capabilities||{};
-  for(const [k,v] of Object.entries(caps)){if(k==='handoffWays'?!(v===null||Array.isArray(v)):!CAPS.includes(k)||typeof v!=='boolean')bad('capabilities.'+k,'없는 칸이거나 모양이 달라요')}
+  for(const [k,v] of Object.entries(caps)){if(k==='handoffWays'?!(v===null||Array.isArray(v)):!(FLAGS.includes(k)||k in SWITCH)||typeof v!=='boolean')bad('capabilities.'+k,'없는 칸이거나 모양이 달라요')}
   if('open' in (body||{}))s.settings.paused=!body.open;
-  const before=JSON.stringify(x.capabilities(params.storeId));Object.assign(s.capabilities,caps);if(caps.handoffWays===null)delete s.capabilities.handoffWays;
+  const before=JSON.stringify(x.capabilities(params.storeId));s.settings.revision++;
+  for(const [k,v] of Object.entries(caps))if(k==='handoffWays')s.handoffWays=v;else if(k in SWITCH)s.settings[SWITCH[k]]=v;else s.settings.flags[k]=v;
   const now=x.capabilities(params.storeId);if(before!==JSON.stringify(now))x.emit(params.storeId,'flags.changed','flags',null,['kiosk','staff'],Object.fromEntries(FLAGS.map(k=>[k,now[k]])));
   return [200,storeState(x,params.storeId)]},
  'POST /__dummy/handoffs/claimed':(x,{body})=>[200,claimedElsewhere(x,body?.code)],
  'POST /__dummy/fail':(x,{body})=>{const {operationId,code,times=1}=body||{};if(!x.env.ops.some(o=>o.id===operationId))bad('operationId','없는 요청이에요');if(!x.env.errors[code])bad('code','없는 오류예요');x.db.faults.push({operationId,code,times});return [200,{faults:x.db.faults}]},
+ /* 사진 파일은 받기만 하고 남기지 않는다 */
+ 'PUT /__dummy/uploads/:photoId':(x,{params})=>x.db.photos[params.photoId]?[200,{ok:true}]:fail('NOT_FOUND'),
  'POST /__dummy/reset':x=>{x.out.reset=true;return [200,{ok:true}]},
 };
 const table=Object.entries(ROUTES).map(([k,run])=>{const [method,path]=k.split(' ');return {method,parts:path.split('/'),run}});

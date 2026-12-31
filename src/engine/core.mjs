@@ -14,7 +14,7 @@ export function emptyDb(seeds,now){
  for(const t of ['codes','devices','staff','users','guests','challenges','refresh','installations','sessions','carts','actions','connectRefs','handoffCodes','handoffs','orders','attempts','refunds','conflicts','help','questions','cards','registrations','shares','photos','receipts','commands'])db[t]={};
  for(const {storeId,code} of STORES){
   const open=Object.fromEntries(['mon','tue','wed','thu','fri','sat','sun'].map(d=>[d,[['00:00','24:00']]]));
-  db.stores[storeId]={storeId,seq:0,events:[],stock:{},lastNumber:100,businessDate:null,capabilities:{},
+  db.stores[storeId]={storeId,seq:0,events:[],stock:{},lastNumber:100,businessDate:null,handoffWays:null,
    settings:{businessDayStart:'05:00',hours:open,pickupLabel:'2번 창구',flags:{voice:CAPABILITIES.voice,handoff:CAPABILITIES.handoff,camera:CAPABILITIES.camera,newLayout:CAPABILITIES.newLayout},preorderEnabled:CAPABILITIES.preorder,appPaymentEnabled:CAPABILITIES.appPayment,cashEnabled:CAPABILITIES.cash,baseLevel:1,paused:false,revision:1},
    catalogVersion:seeds[storeId].catalogVersion,catalogs:{},layouts:[{layoutVersion:seeds[storeId].layout.layoutVersion,publishedAt:now,publishedByName:'기본 배치',restoredFrom:null,layout:null}],layoutDraft:null,catalogDraft:null};
   /* 더미의 등록 번호는 닫히지 않는다. 몇 대든 같은 번호로 등록한다 */
@@ -75,10 +75,8 @@ export class Ctx{
  }
 
  capabilities(storeId){
-  const s=this.store(storeId),f=s.settings.flags,o=s.capabilities;
-  const base={voice:f.voice,handoff:f.handoff,camera:f.camera,newLayout:f.newLayout,preorder:s.settings.preorderEnabled,appPayment:s.settings.appPaymentEnabled,cash:s.settings.cashEnabled,...o};
-  const ways=!base.handoff?[]:o.handoffWays||this.handoffWays(storeId);
-  return {voice:base.voice,handoff:base.handoff,handoffWays:ways,camera:base.camera,newLayout:base.newLayout,preorder:base.preorder,appPayment:base.appPayment,cash:base.cash};
+  const s=this.store(storeId),{flags:f,preorderEnabled,appPaymentEnabled,cashEnabled}=s.settings;
+  return {voice:f.voice,handoff:f.handoff,handoffWays:!f.handoff?[]:s.handoffWays||this.handoffWays(storeId),camera:f.camera,newLayout:f.newLayout,preorder:preorderEnabled,appPayment:appPaymentEnabled,cash:cashEnabled};
  }
  /* 모든 키오스크에서 되는 방법이 앞, 둘 다 그러면 NFC 가 앞, 아니면 QR 이 앞. 상태를 알린 키오스크가 없으면 모르므로 QR 이 앞이다 */
  handoffWays(storeId){
