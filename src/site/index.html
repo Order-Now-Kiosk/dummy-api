@@ -1,1 +1,31 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Order Now 더미 API</title><h1>Order Now 더미 API</h1><p>만드는 중입니다. 앱은 <a href="ordernow.json">ordernow.json</a>을 읽고 붙습니다.</p></html>
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Order Now 더미 서버</title><meta name="description" content="키오스크와 휴대폰 앱을 실제 서버 없이 끝까지 돌려 보는 연습용 서버"><link rel="icon" href="data:,"><link rel="stylesheet" href="site.css">
+<header class="nav"><b>Order Now 더미 서버</b><nav><a href="#state">지금 상태</a><a href="#api">API 목록</a><a href="https://github.com/Order-Now-Kiosk/dummy-api">GitHub</a></nav></header>
+<main>
+<section class="hero"><h1><span class="s">실제 서버 없이</span> <span class="s">주문을 끝까지</span></h1>
+<p>키오스크와 휴대폰 앱이 붙는 연습용 서버입니다. 메뉴, 주문, 결제, 번호표까지 계약대로 답합니다. 직원이 할 일은 시간이 지나면 저절로 됩니다. 돈은 오가지 않고, 매장 세 곳은 지어낸 곳입니다.</p>
+<div class="addr"><span>앱에 적을 주소</span><code id="base"></code><button id="copy" class="btn">복사</button></div>
+<p class="sub" id="kind"></p></section>
+
+<section id="try"><h2>한 잔 주문해 보기</h2>
+<p>누르면 키오스크가 되어 아메리카노 한 잔을 담고, 카드로 내고, 번호를 받습니다.</p>
+<p><button id="order" class="btn act">주문해 보기</button></p><ol id="story" class="story" aria-live="polite"></ol></section>
+
+<section id="state"><h2>지금 상태</h2><p id="where"></p>
+<div class="tabs" id="stores" role="group" aria-label="매장"></div>
+<div id="store"></div>
+<h3>자동 직원</h3><p>결제된 주문을 받고, 만들고, 건네줍니다. 끄면 위의 ‘다음으로’를 눌러 한 단계씩 넘깁니다.</p>
+<div id="auto"></div>
+<p><button id="reset" class="btn">처음으로 되돌리기</button></p></section>
+
+<section id="api"><h2>API 목록</h2><p><span id="count"></span> 줄을 펼치고 ‘보내기’를 누르면 바로 답이 옵니다. 토큰과 아이디는 앞에서 받은 것으로 채워 둡니다.</p>
+<div class="find"><input id="find" type="search" placeholder="이름이나 주소로 찾기" aria-label="찾기"></div>
+<div id="ops"></div></section>
+
+<section><h2>파일로 바로 읽기</h2><p>바뀌지 않는 읽기 주소는 파일로도 있습니다. 브라우저에 그대로 열립니다.</p><ul class="files" id="files"></ul>
+<h2>두 기기가 같은 상태를 보게 하려면</h2><p>컴퓨터에서 아래처럼 띄우고, 화면에 나온 주소를 두 기기에 적습니다. HTTP와 WebSocket으로 답합니다.</p>
+<pre><code>git clone https://github.com/Order-Now-Kiosk/dummy-api
+cd dummy-api
+npm ci
+npm start</code></pre>
+<p>앱을 붙이는 방법은 <a href="https://github.com/Order-Now-Kiosk/dummy-api/blob/main/docs/DUMMY.md">더미 서버 규약</a>에 있습니다.</p></section>
+</main><script type="module" src="site.js"></script></html>
