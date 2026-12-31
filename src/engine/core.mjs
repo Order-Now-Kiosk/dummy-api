@@ -1,6 +1,7 @@
 /* 요청 하나를 다루는 동안 쓰는 것. 저장된 상태(db)와 시각, 부른 사람을 한데 묶는다 */
 import {newId,iso,businessDate,businessDayEnd,hash53,packJson,unpackJson,newCode} from './util.mjs';
-import {CAPABILITIES,CONTROL,STORES} from './stores.mjs';
+import {nextChange} from './accepting.mjs';
+import {CAPABILITIES,CONTROL,HOURS,STORES} from './stores.mjs';
 
 /** 계약의 오류. keep 이면 던지기 전에 바꾼 것(틀린 횟수, 새로 매긴 값)을 저장한다 */
 export class ApiError extends Error{constructor(code,extra={},keep=false){super(code);this.code=code;this.extra=extra;this.keep=keep}}
@@ -16,14 +17,20 @@ export function emptyDb(seeds,now){
  const db={v:1,secret:newCode(),control:{...CONTROL},faults:[],stores:{}};
  for(const t of ['codes','devices','staff','users','guests','challenges','refresh','installations','sessions','carts','actions','connectRefs','handoffCodes','handoffs','orders','attempts','refunds','conflicts','help','questions','cards','registrations','shares','photos','receipts','commands'])db[t]={};
  for(const {storeId,code} of STORES){
-  const open=Object.fromEntries(['mon','tue','wed','thu','fri','sat','sun'].map(d=>[d,[['00:00','24:00']]]));
-  db.stores[storeId]={storeId,seq:0,events:[],stock:{},lastNumber:100,businessDate:null,handoffWays:null,
-   settings:{businessDayStart:'05:00',hours:open,pickupLabel:'2번 창구',flags:{voice:CAPABILITIES.voice,handoff:CAPABILITIES.handoff,camera:CAPABILITIES.camera,newLayout:CAPABILITIES.newLayout},preorderEnabled:CAPABILITIES.preorder,appPaymentEnabled:CAPABILITIES.appPayment,cashEnabled:CAPABILITIES.cash,baseLevel:1,paused:false,revision:1},
+  db.stores[storeId]={storeId,seq:0,events:[],stock:{},lastNumber:100,businessDate:null,handoffWays:null,acceptingAt:null,
+   settings:{businessDayStart:'05:00',hours:HOURS,closedDates:[],pickupLabel:'2번 창구',flags:{voice:CAPABILITIES.voice,handoff:CAPABILITIES.handoff,camera:CAPABILITIES.camera,newLayout:CAPABILITIES.newLayout},preorderEnabled:CAPABILITIES.preorder,appPaymentEnabled:CAPABILITIES.appPayment,cashEnabled:CAPABILITIES.cash,baseLevel:1,paused:false,revision:1},
    catalogVersion:seeds[storeId].catalogVersion,catalogs:{},layouts:[{layoutVersion:seeds[storeId].layout.layoutVersion,publishedAt:now,publishedByName:'기본 배치',restoredFrom:null,layout:null}],layoutDraft:null,catalogDraft:null};
   /* 더미의 등록 번호는 닫히지 않는다. 몇 대든 같은 번호로 등록한다 */
   db.codes[code]={code,storeId,kind:'KIOSK',label:null,terminalId:null,demo:true,expiresAt:null};
   for(const [name,role] of [['김직원','STAFF'],['박점장','MANAGER'],['최점주','OWNER']]){const staffId=newId('stf',now);db.staff[staffId]={staffId,storeId,displayName:name,role,pin:'000000',active:true,fails:0,lockedUntil:0}}
  }
+ return db;
+}
+
+/** 예전 판이 저장한 상태에 없는 칸을 채운다. 쓰던 브라우저를 처음으로 되돌리지 않아도 된다 */
+export function upgrade(db,now){
+ for(const s of Object.values(db.stores)){s.settings.closedDates??=[];if(s.acceptingAt===undefined)s.acceptingAt=nextChange(s.settings,now)}
+ for(const d of Object.values(db.devices)){d.place??=null;d.paused??=false}
  return db;
 }
 
@@ -49,7 +56,7 @@ export class Ctx{
   entity.status=to;entity.revision=(entity.revision||0)+1;
  }
 
- /* ── 실시간 이벤트. to: staff, display, kiosk, kiosk:dev_…, app, owner:… ── */
+ /* ── 실시간 이벤트. to: staff, staff:dev_…, display, kiosk, kiosk:dev_…, app, owner:… ── */
  emit(storeId,type,entityId,revision,to,data){const s=this.store(storeId);s.events.push({seq:++s.seq,type,entityId,revision,at:this.at(),to:to.filter(Boolean),data})}
 
  /** 같은 요청의 기억에서 손님의 말을 지운다. 글만 비우므로 같은 키로 다시 보내면 나머지는 처음과 같은 답이 간다 */
@@ -84,14 +91,14 @@ export class Ctx{
   const s=this.store(storeId),{flags:f,preorderEnabled,appPaymentEnabled,cashEnabled}=s.settings;
   return {voice:f.voice,handoff:f.handoff,handoffWays:!f.handoff?[]:s.handoffWays||this.handoffWays(storeId),camera:f.camera,newLayout:f.newLayout,preorder:preorderEnabled,appPayment:appPaymentEnabled,cash:cashEnabled};
  }
- /* 모든 키오스크에서 되는 방법이 앞, 둘 다 그러면 NFC 가 앞, 아니면 QR 이 앞. 상태를 알린 키오스크가 없으면 모르므로 QR 이 앞이다 */
+ /* 모든 키오스크에서 되는 방법이 앞, 둘 다 그러면 NFC 가 앞, 아니면 QR 이 앞. 상태를 알린 키오스크가 없으면 모르므로 QR 이 앞이다. 멈춘 것은 세지 않고, 모두 멈췄으면 넘길 곳이 없다 */
  handoffWays(storeId){
-  const all=Object.values(this.db.devices).filter(d=>d.storeId===storeId&&d.kind==='KIOSK'&&!d.revokedAt&&d.health),live=all.filter(d=>this.now-d.lastSeenAt<3*MIN),k=live.length?live:all;
+  const kiosks=Object.values(this.db.devices).filter(d=>d.storeId===storeId&&d.kind==='KIOSK'&&!d.revokedAt),on=kiosks.filter(d=>!d.paused);if(kiosks.length&&!on.length)return [];
+  const all=on.filter(d=>d.health),live=all.filter(d=>this.now-d.lastSeenAt<3*MIN),k=live.length?live:all;
   if(!k.length)return ['QR','NFC'];
   const ready=p=>k.filter(d=>d.health[p]==='READY').length,n={NFC:ready('nfc'),QR:ready('qr')};
   return ['NFC','QR'].filter(w=>n[w]).sort((a,b)=>(n[b]===k.length)-(n[a]===k.length)||(n.NFC===k.length?0:(b==='QR')-(a==='QR')));
  }
- open(storeId){const s=this.store(storeId).settings;if(s.paused)return false;const local=new Date(this.now+9*3600e3),day=['sun','mon','tue','wed','thu','fri','sat'][local.getUTCDay()],hm=local.toISOString().slice(11,16);return (s.hours[day]||[]).some(([a,b])=>a<=hm&&hm<b)}
 }
 
 /** 오래된 것을 지운다. 실시간 이벤트 3일·1,000건, 같은 요청 기억 24시간, 끝난 주문은 최근 200건 */

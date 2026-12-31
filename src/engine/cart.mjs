@@ -1,6 +1,7 @@
 /* 세션과 장바구니. 값과 판매 여부는 price.mjs 가 정한다 */
 import {priceSelection,optionsKey} from '../../contracts/price.mjs';
 import {fail,clone} from './core.mjs';
+import {accepting} from './accepting.mjs';
 import {TIMERS,MIN_APP_VERSION} from './stores.mjs';
 import {cancelUnpaid,cancelAttempt,liveAttempt,openOrder,checkVersion} from './orders.mjs';
 import {releaseTo} from './handoff.mjs';
@@ -122,7 +123,7 @@ export const cartHandlers={
  startSession(x,{body}){
   const {storeId,channel}=body,w=x.who,kiosk=w.kind==='DEVICE';x.store(storeId);checkVersion(x);
   if((channel==='KIOSK')!==kiosk||kiosk&&w.storeId!==storeId)fail('FORBIDDEN');
-  if(!x.open(storeId))fail('STORE_CLOSED');
+  if(!accepting(x,storeId,w.device).open)fail('STORE_CLOSED');
   if(kiosk){const old=kioskSession(x,w.id);if(old)endSessionNow(x,old,'ENDED','RESTART')}
   const s={sessionId:x.id('ses'),storeId,channel,deviceId:kiosk?w.id:null,ownerId:w.owner||null,atStore:body.atStore??true,catalogVersion:x.store(storeId).catalogVersion,layoutVersion:x.store(storeId).layouts[0].layoutVersion,status:'ACTIVE',createdAt:x.now,lastActiveAt:x.now};
   const cart=newCart(x,s);cart.fulfillment=body.fulfillment??null;s.cartId=cart.cartId;x.db.sessions[s.sessionId]=s;

@@ -15,7 +15,7 @@ const AME={itemId:'ame',options:{temp:['ice'],size:['l']},quantity:1};
 async function stage(){
  const contract=loadContract();contract.seeds.coffee.catalogVersion=18;contract.seeds.coffee.layout.layoutVersion=12;const w=world({contract});
  await w.dummy('PUT','control',{autopilot:false});await w.dummy('PUT','stores/coffee',{capabilities:{camera:false}});w.edit(db=>{db.stores.coffee.lastNumber=127});
- const o=await w.owner(),tablet=await w.extra('STAFF_TABLET'),{code}=await o.call('POST',`${S}/device-codes`,{kind:'KIOSK',label:'3번 키오스크',terminalId:'t3'}),k=await w.device('coffee',code),beat=nfc=>k.call('POST',`/v1/devices/${k.id}/heartbeat`,{appVersion:'1.0.0',terminal:'READY',printer:'READY',nfc,qr:'READY',pendingResults:0});await beat('READY');
+ const o=await w.owner(),tablet=await w.extra('STAFF_TABLET'),{code}=await o.call('POST',`${S}/device-codes`,{kind:'KIOSK',label:'3번 키오스크',place:'입구 왼쪽',terminalId:'t3'}),k=await w.device('coffee',code),beat=(nfc,printer='READY')=>k.call('POST',`/v1/devices/${k.id}/heartbeat`,{appVersion:'1.0.0',terminal:'READY',printer,nfc,qr:'READY',pendingResults:0});await beat('READY');
  const [g,kim,park]=[await w.guest(),await w.staff('김직원',tablet),await w.staff('박점장',tablet)],ears={staff:await tablet.listen(`${S}/events`),kiosk:await k.listen(`${S}/events`)};
  /* 예시의 아이디 ↔ 우리 아이디 */
  const ours=new Map(),theirs=new Map(),bind=(a,b)=>{ours.set(a,b);theirs.set(b,a);return b};
@@ -45,8 +45,8 @@ async function stage(){
  return z;
 }
 /* 누가 부르는 요청인지 */
-const WHO={acceptOrder:'tablet',moveOrder:'kim',claimHelp:'kim',completeHelp:'kim',confirmCash:'kim',setStock:'kim',createHandoff:'g',createHandoffCode:'g',releaseHandoff:'g',getHandoff:'g',resolvePayment:'park',resolveConflict:'park',refundOrder:'park',listUnresolved:'park',saveLayoutDraft:'park',publishLayout:'park'};
-const EAR={'handoff.pending':'kiosk','handoff.changed':'kiosk','handoff.release_requested':'kiosk','refund.changed':'kiosk','layout.published':'kiosk'};
+const WHO={acceptOrder:'tablet',moveOrder:'kim',claimHelp:'kim',completeHelp:'kim',confirmCash:'kim',setStock:'kim',createHandoff:'g',createHandoffCode:'g',releaseHandoff:'g',getHandoff:'g',resolvePayment:'park',resolveConflict:'park',refundOrder:'park',listUnresolved:'park',saveLayoutDraft:'park',publishLayout:'park',updateDevice:'park'};
+const EAR={'handoff.pending':'kiosk','handoff.changed':'kiosk','handoff.release_requested':'kiosk','refund.changed':'kiosk','layout.published':'kiosk','accepting.changed':'kiosk'};
 
 async function play(name,{setup=()=>{},before={},ask={},who={},headers={},differs={},skip={}}){
  const story=scenarios.find(s=>s.name===name),z=await stage(),{contract}=z.w,done=[];assert.ok(story,name);await setup(z);
@@ -111,10 +111,11 @@ const STORIES={
  '취소하고 환불하기':{setup:async z=>{
    const o=await z.order(await z.session({lines:[AME]}));await z.pay(o,1,'CARD_READ','APPROVED');const at=`/v1/orders/${o.orderId}`;await z.tablet.call('POST',`${at}/acceptance`,{revision:3});await z.kim.call('POST',`${at}/transitions`,{to:'READY',expectedRevision:4});await z.kim.call('POST',`${at}/recalls`,{expectedRevision:5})}},
  '매장 배치 내보내기':{setup:z=>z.w.edit(db=>{const s=db.stores.coffee;s.layoutDraft={draftRevision:6,baseLayoutVersion:12,layout:z.w.contract.seeds.coffee.layout,updatedAt:z.w.now,updatedByName:null}}),headers:{0:()=>({'if-match':'6'})},ask:{5:z=>z.park.raw('POST',`${S}/layouts/publish`,{draftRevision:7,expectedLayoutVersion:12,catalogVersion:18})}},
+ '키오스크 한 대만 멈추기':{setup:z=>z.beat('READY','ERROR'),ask:{4:z=>z.k.raw('POST','/v1/sessions',{storeId:'coffee',channel:'KIOSK'})},before:{5:z=>z.beat('READY')}},
 };
 const place=(z,s)=>z.k.raw('POST','/v1/orders',{sessionId:s.sessionId,cartId:s.cartId,expectedRevision:s.cartRevision,expectedTotalWon:s.cart.totalWon,fulfillment:'TAKEOUT'}),startRaw=(z,o)=>z.k.raw('POST',`/v1/orders/${o.orderId}/payments`,{method:'TERMINAL_CARD',expectedAmountWon:o.totalWon});
 
-test('이야기 15개가 모두 여기 있다',()=>assert.deepEqual(Object.keys(STORIES).sort(),scenarios.map(s=>s.name).sort()));
+test('이야기 16개가 모두 여기 있다',()=>assert.deepEqual(Object.keys(STORIES).sort(),scenarios.map(s=>s.name).sort()));
 for(const s of scenarios)test('이야기: '+s.name,async t=>tell(t,await play(s.name,STORIES[s.name])));
 
 test('이야기의 본문이 모두 계약의 모양이다',()=>{

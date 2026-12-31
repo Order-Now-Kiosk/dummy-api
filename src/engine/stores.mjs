@@ -7,6 +7,8 @@ export const STORES=[
 export const DEMO={smsCode:'123456',staffPin:'000000',ownerPhone:'01000000000'};
 
 export const CAPABILITIES={voice:true,handoff:true,camera:true,newLayout:true,preorder:false,appPayment:true,cash:true};
+/** 밤에 시험해도 막히지 않게 늘 열려 있다 */
+export const HOURS=Object.fromEntries(['mon','tue','wed','thu','fri','sat','sun'].map(d=>[d,[['00:00','24:00']]]));
 export const TIMERS={idleSec:120,idleWarnSec:20,cardWaitSec:60,cardHelpSec:20,resultWaitSec:30,doneSec:7,doneUntakenSec:20,doneReadAloudSec:45,cardLeftRemindSec:4,cardLeftStaffSec:15,handoffSec:60};
 export const MIN_APP_VERSION='1.0.0';
 

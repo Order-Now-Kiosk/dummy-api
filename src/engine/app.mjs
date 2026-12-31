@@ -1,6 +1,7 @@
 /* 휴대폰 앱: 비회원, 문자 인증, 내 주문, 자주 시킨 메뉴, 매장 찾기, 카드, 가족에게 보내기 */
 import {priceSelection,optionsKey} from '../../contracts/price.mjs';
 import {fail} from './core.mjs';
+import {accepting} from './accepting.mjs';
 import {iso,newCode,digits} from './util.mjs';
 import {STORES,DEMO} from './stores.mjs';
 import {labels} from './cart.mjs';
@@ -89,7 +90,7 @@ export const appHandlers={
   /* 지어낸 매장이라 어디서 부르든 근처에 있는 것으로 친다. 50m 안에는 한 곳만 둔다 */
   if(here&&list.every(s=>s.distanceM>radius))list=list.map((s,i)=>({...s,distanceM:30+i*130}));
   if(q)list=list.filter(s=>x.storeLabel(s.storeId).replace(/\s/g,'').includes(q.replace(/\s/g,'')));else if(here)list=list.filter(s=>s.distanceM<=radius);
-  return [200,{stores:list.sort((a,b)=>a.distanceM-b.distanceM).map(s=>({storeId:s.storeId,name:x.env.seeds[s.storeId].name,branch:x.env.seeds[s.storeId].branch,address:s.address,distanceM:s.distanceM,open:x.open(s.storeId),nextOpenAt:null,preorder:x.capabilities(s.storeId).preorder}))}];
+  return [200,{stores:list.sort((a,b)=>a.distanceM-b.distanceM).map(s=>{const {open,nextOpenAt}=accepting(x,s.storeId);return {storeId:s.storeId,name:x.env.seeds[s.storeId].name,branch:x.env.seeds[s.storeId].branch,address:s.address,distanceM:s.distanceM,open,nextOpenAt,preorder:x.capabilities(s.storeId).preorder}})}];
  },
  listCards(x){return [200,{paymentMethods:cardsOf(x,x.who.id).map(card)}]},
  startCardRegistration(x){const registrationId=x.id('reg'),expiresAt=x.now+600e3;x.db.registrations[registrationId]={registrationId,userId:x.who.id,status:'PENDING',paymentMethodId:null,createdAt:x.now,expiresAt};return [201,{registrationId,registrationUrl:`${x.base}card.html?r=${registrationId}`,expiresAt:iso(expiresAt)}]},

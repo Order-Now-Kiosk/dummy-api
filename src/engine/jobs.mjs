@@ -1,4 +1,5 @@
 /* 시간이 지나면 일어나는 일. 할 때를 저장된 시각에서 셈하므로 잠들었다 깨도 밀린 것을 차례로 한다 */
+import {timeCame} from './accepting.mjs';
 import {endSessionNow,SESSION_MS} from './cart.mjs';
 import {accept,ready,pickedUp,succeed,failAttempt,loseResult,newAttempt,readCard,placeOrder,nudge,finishRefund} from './orders.mjs';
 import {closePending} from './handoff.mjs';
@@ -33,6 +34,7 @@ function* dueJobs(db,realNow){
  if(auto)for(const r of Object.values(db.help)){
   if(r.status==='NEW')yield {at:r.createdAt+c.claimHelpMs,run:x=>claimHelpAs(x,r,'김직원')};
   if(r.status==='COMING'&&r.kind!=='CASH')yield {at:Math.max(r.claimedAt,r.createdAt+c.doneHelpMs),run:x=>finishHelp(x,r,'staff.complete')}}
+ for(const s of Object.values(db.stores))if(s.acceptingAt)yield {at:s.acceptingAt,run:x=>timeCame(x,s)};
  for(const s of Object.values(db.stores))for(const t of Object.values(s.stock))if(t.soldOut&&t.until)yield {at:t.until,run:x=>setStockNow(x,s.storeId,t.targetKey,false)};
  for(const d of Object.values(db.devices))if(d.health&&!d.revokedAt&&d.problem!=='OFFLINE')yield {at:offlineAt(d),run:x=>setProblem(x,d,'OFFLINE')};
  for(const r of Object.values(db.registrations))if(r.status==='PENDING')yield {at:registrationDue(r),run:x=>finishRegistration(x,r)};

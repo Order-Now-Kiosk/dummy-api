@@ -68,7 +68,7 @@
   ]},
   {"name":"NFC가 없는 키오스크에 QR코드로 넘기기","screens":"앱 QR코드 → 키오스크 첫 화면 → 키오스크 카드","steps":[
    {"request":"reportHealth","note":"키오스크가 켜졌다. 기기 프로그램이 hello 의 답으로 nfc: NONE, qr: READY 를 줬다","body":{"appVersion":"1.0.0","terminal":"READY","printer":"READY","nfc":"NONE","qr":"READY","pendingResults":0,"voice":{"state":"READY","selfTestMs":640}}},
-   {"response":"reportHealth","status":200,"note":"handoffWays 가 QR 하나다. 앱도 startSession 답에서 같은 값을 받아 ‘키오스크에 QR코드를 대세요’를 보인다","body":{"serverTime":"2026-12-31T03:00:00.000Z","capabilities":{"voice":true,"handoff":true,"handoffWays":["QR"],"camera":false,"newLayout":true,"preorder":false,"appPayment":true,"cash":true},"baseLevel":1,"catalogVersion":18,"layoutVersion":12,"minAppVersion":"1.0.0","updateWindow":"23:00-05:00","voice":{"stt":"DEVICE","nlu":"DEVICE","modelVersion":"ax-voice-3","modelUrl":"https://files.ordernow.example/voice/ax-voice-3.zip","modelSha256":"9f2c…"}}},
+   {"response":"reportHealth","status":200,"note":"handoffWays 가 QR 하나다. 앱도 startSession 답에서 같은 값을 받아 ‘키오스크에 QR코드를 대세요’를 보인다","body":{"serverTime":"2026-12-31T03:00:00.000Z","capabilities":{"voice":true,"handoff":true,"handoffWays":["QR"],"camera":false,"newLayout":true,"preorder":false,"appPayment":true,"cash":true},"accepting":{"open":true,"reason":null,"nextOpenAt":null},"baseLevel":1,"catalogVersion":18,"layoutVersion":12,"minAppVersion":"1.0.0","updateWindow":"23:00-05:00","voice":{"stt":"DEVICE","nlu":"DEVICE","modelVersion":"ax-voice-3","modelUrl":"https://files.ordernow.example/voice/ax-voice-3.zip","modelSha256":"9f2c…"}}},
    {"request":"createHandoffCode","note":"앱이 그 화면을 열 때","body":{"cartId":"crt_01KDT4QZ8M0000000000000001","expectedRevision":8,"textLevel":2}},
    {"response":"createHandoffCode","status":201,"note":"qrText 를 QR코드로 그린다. 50초 뒤에도 그 화면이면 새로 받는다","body":{"code":"q3Vd7mXn0aKf2TzPLr8YwA","qrText":"ON1/coffee/q3Vd7mXn0aKf2TzPLr8YwA","expiresAt":"2026-12-31T03:01:00.000Z"}},
    {"bridge":"qr.set","part":"payload","note":"키오스크 첫 화면. 읽는 창을 켠다","body":{"on":true}},
@@ -152,6 +152,16 @@
    {"response":"publishLayout","status":201,"body":{"layoutVersion":13,"publishedAt":"2026-12-31T03:00:12.000Z"}},
    {"event":"layout.published","note":"다음 손님부터 쓴다","body":{"seq":801,"type":"layout.published","entityId":"layout","revision":13,"at":"2026-12-31T03:00:12.000Z","data":{"layoutVersion":13}}},
    {"response":"publishLayout","status":409,"body":{"code":"LAYOUT_CHANGED","message":"다른 직원이 먼저 바꿨어요. 내용을 확인해 주세요.","requestId":"req_17"}}
+  ]},
+  {"name":"키오스크 한 대만 멈추기","screens":"점주 화면 → 키오스크 첫 화면","steps":[
+   {"request":"updateDevice","note":"프린터가 고장 나 3번만 멈춘다. 매장은 계속 주문을 받는다","body":{"paused":true}},
+   {"response":"updateDevice","status":200,"body":{"deviceId":"dev_01KDT4QZ8M0000000000000003","storeId":"coffee","kind":"KIOSK","label":"3번 키오스크","place":"입구 왼쪽","terminalId":"t3","appVersion":"1.0.0","lastSeenAt":"2026-12-31T03:00:00.000Z","problem":"PRINTER","paused":true}},
+   {"event":"accepting.changed","note":"3번에만 간다. 주문하던 손님이 있으면 끝난 뒤에 화면을 바꾼다","body":{"seq":901,"type":"accepting.changed","entityId":"dev_01KDT4QZ8M0000000000000003","revision":null,"at":"2026-12-31T03:00:12.000Z","data":{"open":false,"reason":"DEVICE_PAUSED","nextOpenAt":null}}},
+   {"bridge":"qr.set","part":"payload","note":"QR코드 읽는 창도 끈다. NFC 태그도 내린다","body":{"on":false}},
+   {"response":"startSession","status":409,"note":"알림이 닿기 전에 손님이 눌렀다면. 같은 화면을 보인다","body":{"code":"STORE_CLOSED","message":"지금은 주문을 받지 않아요.","requestId":"req_18"}},
+   {"request":"updateDevice","note":"고쳤다","body":{"paused":false}},
+   {"response":"updateDevice","status":200,"body":{"deviceId":"dev_01KDT4QZ8M0000000000000003","storeId":"coffee","kind":"KIOSK","label":"3번 키오스크","place":"입구 왼쪽","terminalId":"t3","appVersion":"1.0.0","lastSeenAt":"2026-12-31T03:00:00.000Z","problem":"NONE","paused":false}},
+   {"event":"accepting.changed","note":"첫 화면이 저절로 돌아온다","body":{"seq":902,"type":"accepting.changed","entityId":"dev_01KDT4QZ8M0000000000000003","revision":null,"at":"2026-12-31T03:20:00.000Z","data":{"open":true,"reason":null,"nextOpenAt":null}}}
   ]}
  ]
 }

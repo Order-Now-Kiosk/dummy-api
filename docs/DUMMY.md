@@ -105,13 +105,26 @@ PUT  /__dummy/control                     {"autopilot":true,"acceptMs":1200,"rea
 POST /__dummy/orders/{orderId}/advance    다음 상태로
 PUT  /__dummy/stock/{storeId}/{targetKey} {"soldOut":true}
 PUT  /__dummy/stores/{storeId}            {"open":false}, {"capabilities":{"voice":false,"handoffWays":["QR"]}} 처럼 매장 설정 바꾸기
+PUT  /__dummy/devices/{deviceId}          {"paused":true} 키오스크 한 대만 멈추기
 POST /__dummy/handoffs/claimed            {"code":"22자"} 키오스크가 읽은 것으로 하기 (crossDevice:false, 앱이 부른다)
 POST /__dummy/fail                        {"operationId":"changeCart","code":"SOLD_OUT","times":1} 다음 번 요청을 일부러 실패시키기
 PUT  /__dummy/uploads/{photoId}           startPhotoUpload 의 uploadUrl. 사진을 보내는 곳
 POST /__dummy/reset                       처음으로
 ```
 
-- `handoffWays`는 키오스크가 `heartbeat`로 알린 `nfc`·`qr`에서 셈한다. 위처럼 적으면 그 값으로 두고, `null`을 적으면 다시 셈한다.
+- 매장은 **처음에 하루 내내 열려 있다.** 밤에 시험해도 막히지 않는다. 닫아 보려면 아래처럼 보낸다. 여러 개를 함께 보내도 된다.
+
+  | 보내는 것 | `accepting.reason` | 되돌리기 |
+  |---|---|---|
+  | `stores/{storeId}` `{"open":false}` | `STORE_PAUSED` (매장 멈춤) | `{"open":true}` |
+  | `stores/{storeId}` `{"closedDates":["2027-01-01"]}` | 그날이면 `CLOSED_DATE` | `{"closedDates":[]}` |
+  | `stores/{storeId}` `{"hours":{"mon":[["08:00","22:00"]]}}` | 그 시간이 아니면 `OUT_OF_HOURS`. 적지 않은 요일은 쉰다 | `{"hours":null}` 이면 늘 연다 |
+  | `devices/{deviceId}` `{"paused":true}` | `DEVICE_PAUSED` | `{"paused":false}` |
+
+  바뀌면 곧바로 `accepting.changed`가 간다. 여는 때와 닫는 때에는 그 시각에 간다. `{"open":true}`는 멈춤만 푼다. 쉬는 날이거나 영업시간이 아니면 그대로 닫혀 있다. 답의 `accepting`에서 지금 값을 본다.
+- 날짜와 시각은 한국 시각이다. 닫는 시각이 여는 시각보다 이르거나 같으면 다음 날까지 연다(`["18:00","02:00"]`). 쉬는 날은 그 날짜 0시부터 24시까지이고, 그날 저녁에 열어 다음 날 새벽까지 하는 영업도 쉰다.
+- 예전에 저장된 상태에 없는 칸은 읽을 때 채운다. 상태를 지우지 않아도 된다.
+- `handoffWays`는 키오스크가 `heartbeat`로 알린 `nfc`·`qr`에서 셈한다. 멈춘 키오스크는 세지 않고, 모두 멈췄으면 빈 목록이다. 위처럼 적으면 그 값으로 두고, `null`을 적으면 다시 셈한다.
 - `/__dummy/fail`로 낸 오류는 기억하지 않는다. 같은 `Idempotency-Key`로 다시 보내면 된다.
 - `reset` 뒤에는 기기를 모르게 된다. 토큰 요청에 `DEVICE_REVOKED`가 오므로 앱은 끊긴 기기처럼 다시 등록하면 된다.
 

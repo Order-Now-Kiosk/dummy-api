@@ -1,5 +1,6 @@
 /* 매니저와 편집기. 계약 모양에 맞는 단순한 구현이다. 고친 것은 편집본에만 있다가 공개하면 새 버전이 된다 */
 import {fail,clone} from './core.mjs';
+import {cleanTimes,tellAfter} from './accepting.mjs';
 import {stable} from './util.mjs';
 
 const problem=(field,code,message)=>({field,code,message});
@@ -141,7 +142,8 @@ export const managerHandlers={
 
  getSettings:(x,{params})=>[200,x.store(params.storeId).settings],
  saveSettings(x,{params,body,headers}){
-  const s=x.store(params.storeId),before=stable(s.settings.flags);match(headers,s.settings.revision);s.settings={...body,revision:s.settings.revision+1};
+  const s=x.store(params.storeId),before=stable(s.settings.flags);match(headers,s.settings.revision);
+  const times=cleanTimes(x,body);tellAfter(x,params.storeId,()=>{s.settings={...body,...times,revision:s.settings.revision+1}});
   if(stable(body.flags)!==before){const c=x.capabilities(params.storeId);x.emit(params.storeId,'flags.changed','flags',null,['kiosk','staff'],{voice:c.voice,handoff:c.handoff,camera:c.camera,newLayout:c.newLayout})}
   return [200,s.settings];
  },

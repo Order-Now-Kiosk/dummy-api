@@ -448,6 +448,7 @@
         "late": "결제 결과를 모르거나, 결제됐는데 매장이 아직 못 받았다. 시간을 세지 않는다",
         "done": "번호",
         "void": "주문 취소와 환불 안내",
+        "closed": "주문을 받지 않을 때. 인터넷이 끊긴 것과 같은 화면이다",
         "offline": "인터넷 끊김"
       },
       "transitions": [
@@ -745,6 +746,18 @@
           "to": "idle",
           "guard": "담은 메뉴가 있으면 먼저 묻는다",
           "effect": "세션을 끝낸다"
+        },
+        {
+          "from": "idle",
+          "event": "accepting.closed",
+          "to": "closed",
+          "effect": "첫 화면을 ‘지금은 여기서 주문할 수 없어요’로 바꾸고 NFC 태그와 QR코드 읽는 창을 끈다. 켜질 때와 새로고침한 뒤에는 reportHealth 의 답으로 정한다. 주문하던 중이면 첫 화면으로 돌아왔을 때 바꾼다"
+        },
+        {
+          "from": "closed",
+          "event": "accepting.open",
+          "to": "idle",
+          "effect": "저절로 돌아온다. 누를 것은 없다"
         },
         {
           "from": [

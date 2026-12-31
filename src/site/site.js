@@ -75,6 +75,8 @@ $('#order').onclick=async()=>{
 
 /* ── 지금 상태 ── */
 const STATUS={PAYMENT_PENDING:'결제 기다림',ACCEPTANCE_PENDING:'접수 기다림',ACCEPTED:'만드는 중',READY:'나왔어요',PICKED_UP:'건네줌',CANCELLED:'취소됨'},HELP={HELP:'도움 요청',CASH:'현금 받기',BRING:'가져다주기',CARD_LEFT:'카드 두고 감'};
+/* 주문을 받는지, 누르면 하는 일 */
+const DOOR={null:['문을 열었습니다','문 닫기',{open:false}],STORE_PAUSED:['문을 닫았습니다','문 열기',{open:true}],CLOSED_DATE:['쉬는 날','쉬는 날 지우기',{closedDates:[]}],OUT_OF_HOURS:['영업시간 밖','늘 열기',{hours:null}]};
 const TIMES=[['acceptMs','주문 받기','결제한 뒤'],['readyMs','다 만들기','받은 뒤'],['pickupMs','건네주기','나온 뒤'],['claimHelpMs','도움에 답하기','부른 뒤'],['doneHelpMs','도움 끝내기','부른 뒤'],['cashMs','현금 받기','부른 뒤'],['handoffPayMs','넘긴 주문 결제하기','휴대폰에서 넘긴 뒤']],LABEL={coffee:'카페',burger:'버거',korean:'한식'};
 let last='',timer;
 async function look(){clearTimeout(timer);if(!document.hidden)draw(await dummy('GET','state'));timer=setTimeout(look,2000)}
@@ -84,8 +86,9 @@ function draw(s){
  const {now,...rest}=s,text=JSON.stringify([rest,store]);if(text===last||document.activeElement?.closest?.('#auto')&&last)return;last=text;
  $('#stores').replaceChildren(...s.stores.map(x=>el('button',{type:'button','aria-pressed':String(x.storeId===store),onclick:()=>setStore(x.storeId)},LABEL[x.storeId])));
  const at=s.stores.find(x=>x.storeId===store),orders=s.orders.filter(o=>o.storeId===store),help=s.help.filter(h=>h.storeId===store),devices=s.devices.filter(d=>d.storeId===store),act=(label,method,path,body)=>el('button',{className:'btn s',type:'button',onclick:async()=>{await dummy(method,path,body);look()}},label);
+ const [why,label,fix]=DOOR[at.accepting.reason];
  $('#store').replaceChildren(el('div',{className:'rows'},
-  row(at.label,`${at.open?'문을 열었습니다':'문을 닫았습니다'} · 붙은 기기 ${devices.length}대`,act(at.open?'문 닫기':'문 열기','PUT','stores/'+store,{open:!at.open})),
+  row(at.label,`${why} · 붙은 기기 ${devices.length}대`,act(label,'PUT','stores/'+store,fix)),
   ...at.soldOut.map(k=>row('품절',k,act('다시 팔기','PUT',`stock/${store}/${k}`,{soldOut:false}))),
   ...help.map(h=>row(HELP[h.kind],h.status==='NEW'?'직원을 기다립니다':'직원이 가고 있습니다')),
   ...orders.slice(0,8).map(o=>row(o.number?`${o.number}번 · ${STATUS[o.status]}`:STATUS[o.status],`${o.totalWon.toLocaleString()}원 · ${new Date(o.createdAt).toLocaleTimeString('ko-KR')}`,['ACCEPTANCE_PENDING','ACCEPTED','READY'].includes(o.status)?act('다음으로','POST',`orders/${o.orderId}/advance`):null)),

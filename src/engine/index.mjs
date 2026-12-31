@@ -1,7 +1,7 @@
 /* 더미 서버의 엔진. 어디서 띄우는지 모른다. 저장소, 시계, 계약은 밖에서 받는다.
    handle({method, path, headers, body}) → {status, headers, body}
    openSocket({path, protocols}, {send, close}) → {protocol, receive, close} 또는 {error} */
-import {ApiError,Ctx,emptyDb,prune,fail} from './core.mjs';
+import {ApiError,Ctx,emptyDb,upgrade,prune,fail} from './core.mjs';
 import {check,coerce} from './schema.mjs';
 import {hash53,stable,clone,newCode} from './util.mjs';
 import {nextJob} from './jobs.mjs';
@@ -21,7 +21,7 @@ export function createEngine({contract,store=memoryStore(),now=Date.now,base='',
  let db,text,rev;
 
  /* ── 저장된 상태 ── */
- function load(){if(db&&rev===store.rev())return;rev=store.rev();text=store.read();try{db=text&&JSON.parse(text)}catch{db=null}if(db?.v!==1)db=emptyDb(seeds,now())}
+ function load(){if(db&&rev===store.rev())return;rev=store.rev();text=store.read();try{db=text&&JSON.parse(text)}catch{db=null}db=db?.v===1?upgrade(db,now()):emptyDb(seeds,now())}
  function save(){const t=JSON.stringify(db);if(t!==text){text=t;rev=store.write(t)}}
  function settle(){const real=now();for(let j;(j=nextJob(db,real))&&j.at<=real;)j.run(new Ctx(env,db,j.at));}
  /** 한 묶음으로 바꾼다. 오류가 나면 없던 일로 한다 */

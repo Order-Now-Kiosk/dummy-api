@@ -1181,6 +1181,56 @@
       }
     },
     {
+      "type": "accepting.changed",
+      "to": [
+        "kiosk",
+        "staff"
+      ],
+      "when": "주문을 받는지가 바뀌었다. 매장이나 키오스크 한 대를 멈추거나 다시 켰을 때, 쉬는 날과 영업시간을 고쳤을 때, 여는 시각과 닫는 시각이 됐을 때. 기기마다 제 값이 간다.",
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "open",
+          "reason",
+          "nextOpenAt"
+        ],
+        "properties": {
+          "open": {
+            "type": "boolean"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "STORE_PAUSED",
+                  "CLOSED_DATE",
+                  "OUT_OF_HOURS",
+                  "DEVICE_PAUSED"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextOpenAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "example": {
+        "open": false,
+        "reason": "STORE_PAUSED",
+        "nextOpenAt": null
+      }
+    },
+    {
       "type": "device.health",
       "to": [
         "staff"

@@ -19,7 +19,7 @@ function snapshot(x,device){
 export class Socket{
  constructor(actor,storeId,after,{send,close}){
   this.storeId=storeId;this.actor=actor;this.after=after;this.exp=actor.exp;this.send=send;this.close=close;this.cursor=null;
-  const d=actor.device;this.to=new Set(!d?['app','owner:'+actor.owner]:d.kind==='KIOSK'?['kiosk','kiosk:'+d.deviceId]:[d.kind==='DISPLAY'?'display':'staff']);
+  const d=actor.device;this.to=new Set(!d?['app','owner:'+actor.owner]:d.kind==='KIOSK'?['kiosk','kiosk:'+d.deviceId]:d.kind==='DISPLAY'?['display']:['staff','staff:'+d.deviceId]);
  }
  start(x){
   const s=x.store(this.storeId),oldest=s.events[0]?.seq??s.seq+1,{after}=this;

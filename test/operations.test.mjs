@@ -127,6 +127,7 @@ test('편집기: 메뉴판, 쉬운 이름, CSV, 사진, 설정',async()=>{
 test('직원과 기기 관리',async()=>{
  const o=await w.owner(),{staffId}=await o.call('POST',`${S}/staff`,{displayName:'이직원',role:'STAFF',pin:'111111'});await o.call('PATCH',`/v1/staff/${staffId}`,{active:false});
  const k=await w.device(),seen=await k.listen(`${S}/events`);assert.ok((await o.call('GET',`${S}/devices`)).devices.some(d=>d.deviceId===k.id));
+ assert.equal((await o.call('PATCH',`/v1/devices/${k.id}`,{place:'입구 왼쪽'})).place,'입구 왼쪽');
  await o.call('DELETE',`/v1/devices/${k.id}`);assert.equal(seen.at(-1).closed,4403);await k.fails('UNAUTHENTICATED','GET',`${S}/catalog`);await assert.rejects(k.login(),/DEVICE_REVOKED/);
 });
 

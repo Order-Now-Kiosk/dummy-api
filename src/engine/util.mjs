@@ -27,6 +27,10 @@ export {utf8};
 /* 매장은 모두 한국에 있다. 영업일은 businessDayStart 에 바뀐다 */
 const KST=9*3600e3,DAY=864e5;
 export const kst=ms=>new Date(ms+KST).toISOString();
+/* 한국의 날짜를 1970-01-01 부터 센 날 수로 */
+export const dayOf=ms=>Math.floor((ms+KST)/DAY);
+export const dayStart=day=>day*DAY-KST;
+export const dateOf=day=>new Date(day*DAY).toISOString().slice(0,10);
 const startMs=hhmm=>{const [h,m]=hhmm.split(':');return (h*60+ +m)*60e3};
 export const businessDate=(ms,dayStart)=>kst(ms-startMs(dayStart)).slice(0,10);
 /** 이 영업일이 끝나는 때 */

@@ -1,6 +1,7 @@
 /* 주문, 결제 시도, 접수, 번호, 환불. 상태는 states.json 에 있는 변화만 한다 */
 import {priceSelection,visibleGroups} from '../../contracts/price.mjs';
 import {fail,clone} from './core.mjs';
+import {accepting} from './accepting.mjs';
 import {iso,kst} from './util.mjs';
 import {MIN_APP_VERSION} from './stores.mjs';
 import {activeSession,cartTotal,labels,soldOutPart,touch,editable} from './cart.mjs';
@@ -155,7 +156,7 @@ export const orderHandlers={
   if(body.handoffId&&!(h?.status==='CLAIMED'&&h.cartId===cart.cartId&&h.deviceId===x.who.id))fail('INVALID_REQUEST',{errors:[{field:'handoffId',code:'INVALID_REQUEST',message:'받은 인계가 아니에요'}]});
   if(body.expectedRevision!==cart.revision)fail('CART_CHANGED',{currentRevision:cart.revision});
   if(!cart.lines.length)fail('EMPTY_CART');
-  if(!x.open(cart.storeId))fail('STORE_CLOSED');
+  if(!accepting(x,cart.storeId).open)fail('STORE_CLOSED');
   if(s.channel==='APP'&&!s.atStore&&!x.capabilities(cart.storeId).preorder)fail('PREORDER_UNAVAILABLE');
   const old=openOrder(x,cart);
   if(old&&old.cartRevision===cart.revision&&old.fulfillment===body.fulfillment&&old.totalWon===body.expectedTotalWon)return [200,orderView(x,old)];
@@ -183,7 +184,7 @@ export const orderHandlers={
   const o=orderFor(x,params.orderId),w=x.who,caps=x.capabilities(o.storeId),{method}=body;
   if(PAID.includes(o.status))fail('ALREADY_PAID');if(o.status!=='PAYMENT_PENDING')fail('ORDER_STATE');
   if(liveAttempt(x,o))fail('PAYMENT_IN_PROGRESS');
-  if(!x.open(o.storeId))fail('STORE_CLOSED');
+  if(!accepting(x,o.storeId).open)fail('STORE_CLOSED');
   const kiosk=w.kind==='DEVICE',card=method==='APP_CARD'&&x.db.cards[body.paymentMethodId];
   if(method==='APP_CARD'?kiosk||!caps.appPayment||card?.userId!==w.id||!card:!kiosk||method==='CASH'&&!caps.cash)fail('PAYMENT_METHOD_UNAVAILABLE');
   if(body.expectedAmountWon!==o.totalWon)fail('QUOTE_CHANGED',{diffs:[]});
