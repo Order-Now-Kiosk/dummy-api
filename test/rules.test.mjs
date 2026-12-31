@@ -47,6 +47,26 @@ test('늦은 승인, 다른 금액, 같은 거래번호는 저절로 고치지 �
  const two=await orderOne(k),c=await startCard(k,two.order);assert.equal((await report(k,two.order,c,'APPROVED',{terminalTxId:'좋은 거래'})).body.status,'AWAITING_CARD');
  const {conflicts}=await (await w.staff('박점장')).call('GET',`${S}/payments/unresolved`);assert.deepEqual(conflicts.map(c=>c.kind).sort(),['AMOUNT_MISMATCH','DUPLICATE_TX','LATE_APPROVAL']);
 });
+test('시작한 단말기가 아닌 곳에서 온 결과로는 결제가 되지도, 끝나지도 않는다',async()=>{
+ const w=world(),k=await w.device(),start=async terminalId=>{const {order,session}=await orderOne(k),a=await k.call('POST',`/v1/orders/${order.orderId}/payments`,{method:'TERMINAL_CARD',expectedAmountWon:order.totalWon,...(terminalId&&{terminalId})});return {order,session,a,send:async(result,at,more)=>(await report(k,order,a,result,{terminalId:at,...more})).body}};
+ const open=()=>Object.values(w.db().conflicts).map(c=>[c.kind,c.terminalId,c.terminalTxId,c.status]);
+ for(const [asked,own] of [['t7','t7'],[null,'t1']]){
+  const p=await start(asked),before=open().length;assert.equal(p.a.terminalId,own);
+  /* 다른 단말기의 중간 보고, 거절, 없음은 이 시도의 일이 아니다. 단말기를 바꿔 놓지도 않는다 */
+  for(const result of ['CARD_READ','DECLINED','NO_RESULT','NOT_FOUND','TIMEOUT']){const r=await p.send(result,'t9');assert.deepEqual([r.status,r.terminalId],['AWAITING_CARD',own],result)}
+  for(let i=0;i<2;i++)assert.deepEqual(Object.values(await p.send('APPROVED','t9',{terminalTxId:'X-'+own})).slice(3,6),['AWAITING_CARD',4000,own]);
+  assert.deepEqual(open().slice(before),[['AMOUNT_MISMATCH','t9','X-'+own,'OPEN']]);assert.equal((await k.call('GET','/v1/orders/'+p.order.orderId)).status,'PAYMENT_PENDING');
+  /* 카드를 읽은 뒤와 결과를 모를 때 물어본 답도 같다. 제 단말기의 승인은 된다 */
+  assert.equal((await p.send('CARD_READ',own)).status,'PROCESSING');assert.equal((await p.send('APPROVED','t9',{terminalTxId:'Y-'+own})).status,'PROCESSING');
+  await w.pass(30e3);assert.equal((await p.send('APPROVED','t9',{terminalTxId:'Z-'+own})).status,'UNKNOWN');assert.equal(open().length,before+3);
+  const done=await p.send('APPROVED',own,{terminalTxId:'OK-'+own});assert.deepEqual([done.status,done.terminalId],['SUCCEEDED',own]);
+  /* 거래번호는 단말기마다 매긴다. 끝난 뒤 다른 단말기에서 같은 번호로 온 것은 다른 승인이다 */
+  await p.send('APPROVED',own,{terminalTxId:'OK-'+own});assert.equal(open().length,before+3);await p.send('APPROVED','t9',{terminalTxId:'OK-'+own});assert.deepEqual(open().at(-1),['LATE_APPROVAL','t9','OK-'+own,'OPEN'])}
+});
+test('단말기를 적지 않은 기기는 처음 보고한 단말기로 본다',async()=>{
+ const w=world(),{code}=await (await w.owner()).call('POST',`${S}/device-codes`,{kind:'KIOSK',label:'새 키오스크'}),k=await w.device('coffee',code),{order}=await orderOne(k),a=await startCard(k,order);assert.equal(a.terminalId,null);
+ assert.equal((await report(k,order,a,'CARD_READ',{terminalId:'t5'})).body.terminalId,'t5');assert.equal((await report(k,order,a,'APPROVED',{terminalId:'t6'})).body.status,'PROCESSING');assert.equal((await report(k,order,a,'APPROVED',{terminalId:'t5'})).body.status,'SUCCEEDED');
+});
 test('비밀번호를 다섯 번 틀리면 10분 막는다. 환불은 전액 한 번뿐이다',async()=>{
  const w=world(),k=await w.device();await w.dummy('PUT','control',{autopilot:false});const {order,attempt}=await payOne(k),m=await w.staff('박점장'),refund=(pin,amountWon=4000)=>['POST',`/v1/orders/${order.orderId}/refunds`,{attemptId:attempt.attemptId,amountWon,reason:'OTHER',pin}];
  await m.fails('INVALID_REQUEST',...refund('000000',1000));for(let n=0;n<4;n++)assert.equal((await m.fails('PIN_REJECTED',...refund('999999'))).retryAfterSec,undefined);

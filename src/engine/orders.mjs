@@ -203,17 +203,20 @@ export const orderHandlers={
   if(a.method!=='TERMINAL_CARD')fail('ORDER_STATE');
   const s=x.db.sessions[o.sessionId];if(s?.status==='ACTIVE')touch(x,s);
   const paid={terminalId,terminalTxId,approvalNo,approvedAt:approvedAt?Date.parse(approvedAt):x.now,cardName,maskedPan},live=LIVE.includes(a.status);
+  /* 시작한 단말기의 결과만 이 시도의 것이다. 시작할 때 몰랐으면 처음 보고한 단말기로 정한다 */
+  const ours=[null,terminalId].includes(a.terminalId),fits=ours&&amountWon===a.amountWon;
   if(result==='APPROVED'){
-   if(a.status==='SUCCEEDED'&&a.terminalTxId===terminalTxId)return [200,attemptView(x,a)];
+   if(a.status==='SUCCEEDED'&&ours&&a.terminalTxId===terminalTxId)return [200,attemptView(x,a)];
    const twice=terminalTxId&&Object.values(x.db.attempts).some(b=>b!==a&&b.storeId===a.storeId&&b.terminalId===terminalId&&b.terminalTxId===terminalTxId);
-   const kind=twice?'DUPLICATE_TX':!live?'LATE_APPROVAL':amountWon!==a.amountWon?'AMOUNT_MISMATCH':null;
+   /* 단말기가 다른 것을 이르는 종류는 계약에 없다. 열린 시도와 맞지 않는 승인이라는 뜻이 가장 가까운 것으로 적는다 */
+   const kind=twice?'DUPLICATE_TX':!live?'LATE_APPROVAL':!fits?'AMOUNT_MISMATCH':null;
    if(kind){
     /* 저절로 고치지 않는다. 적어 두고 매니저가 정한다 */
-    if(!Object.values(x.db.conflicts).some(c=>c.attemptId===a.attemptId&&c.terminalTxId===terminalTxId)){const c={conflictId:x.id('cfl'),storeId:o.storeId,orderId:o.orderId,attemptId:a.attemptId,kind,amountWon,...paid,deviceLabel:x.who.device.label,status:'OPEN',receivedAt:x.now};x.db.conflicts[c.conflictId]=c}
+    if(!Object.values(x.db.conflicts).some(c=>c.attemptId===a.attemptId&&c.terminalId===terminalId&&c.terminalTxId===terminalTxId)){const c={conflictId:x.id('cfl'),storeId:o.storeId,orderId:o.orderId,attemptId:a.attemptId,kind,amountWon,...paid,deviceLabel:x.who.device.label,status:'OPEN',receivedAt:x.now};x.db.conflicts[c.conflictId]=c}
     return [200,attemptView(x,a)]}
    if(a.status==='AWAITING_CARD')readCard(x,o,a);
    succeed(x,o,a,a.status==='UNKNOWN'?'inquiry.approved':'bridge.approved',paid);return [200,attemptView(x,a)]}
-  if(!live||amountWon!==a.amountWon)return [200,attemptView(x,a)];
+  if(!live||!fits)return [200,attemptView(x,a)];
   if(result==='TIMEOUT'&&a.status==='AWAITING_CARD'){cancelAttempt(x,o,a,'no_card_60s');return [200,attemptView(x,a)]}
   /* 카드를 읽었다는 알림이 빠지고 결과가 먼저 올 수 있다 */
   if(a.status==='AWAITING_CARD')readCard(x,o,a);
