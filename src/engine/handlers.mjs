@@ -5,6 +5,7 @@ import {orderHandlers} from './orders.mjs';
 import {helpHandlers} from './help.mjs';
 import {deviceHandlers} from './devices.mjs';
 import {appHandlers} from './app.mjs';
+import {voiceHandlers} from './voice.mjs';
 
 /** operationId → 처리. (x, {params, query, body, headers}) → [상태, 본문] */
-export const handlers={...menuHandlers,...cartHandlers,...handoffHandlers,...orderHandlers,...helpHandlers,...deviceHandlers,...appHandlers};
+export const handlers={...menuHandlers,...cartHandlers,...handoffHandlers,...orderHandlers,...helpHandlers,...deviceHandlers,...appHandlers,...voiceHandlers};
