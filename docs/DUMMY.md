@@ -25,7 +25,8 @@ github.io는 파일만 내려 줍니다. `POST`는 405로 거절하고 WebSocket
   "demo": {
     "registrationCodes": {"coffee": "11111111", "burger": "22222222", "korean": "33333333"},
     "smsCode": "123456",
-    "staffPin": "1234"
+    "staffPin": "000000",
+    "ownerPhone": "01000000000"
   }
 }
 ```
@@ -38,6 +39,9 @@ github.io는 파일만 내려 줍니다. `POST`는 405로 거절하고 WebSocket
 | `crossDevice: false` | 기기마다 상태가 따로다. 다른 기기의 일을 서로 모른다. 5·6절을 쓴다 |
 | `crossDevice: true` | 기기끼리 같은 상태를 본다. 5·6절이 필요 없다 |
 | `demo` | 더미일 때만 있다. 키오스크는 이 등록 번호로 스스로 등록한다. 없으면 등록 화면을 띄운다 |
+
+- 등록 번호는 닫히지 않는다. 몇 대든 같은 번호로 등록하고, 같은 공개키로 다시 등록하면 같은 기기로 돌아온다. 이름은 “1번 키오스크”, 단말기는 `t1`처럼 차례로 붙는다.
+- 문자는 보내지 않는다. 어느 전화번호든 `smsCode`로 들어간다. `ownerPhone`으로 들어가면 세 매장의 점주다. `staffPin`은 모든 직원의 비밀번호다.
 
 안내 파일을 **못 읽은 것**(인터넷 끊김, 5xx)은 “없다”가 아닙니다. 다시 시도합니다.
 
@@ -62,6 +66,9 @@ github.io는 파일만 내려 줍니다. `POST`는 405로 거절하고 WebSocket
 - iframe: `postMessage`. 다리는 `event.source === window.parent`인 것만 받고 `event.origin`으로 답한다. 앱은 `event.origin`이 `base`의 origin이고 `event.source`가 그 iframe일 때만 받는다.
 - 안드로이드: 다리 → 앱은 `window.OrderNowHost.postMessage(json)`, 앱 → 다리는 `window.ordernowBridge.receive(json)`. json은 글이다. 화면이 켜질 때 `OrderNowHost`가 이미 있어야 한다.
 - 답은 순서대로 오지 않을 수 있다. `id`로 짝짓는다. 10초 동안 답이 없으면 앱은 끊긴 것으로 본다.
+- iframe에서는 메시지를 객체로, 안드로이드에서는 JSON 글로 주고받는다.
+- 소켓이 닫히는 번호: 토큰이 끝나면 `4401 UNAUTHENTICATED`, 기기를 끊으면 `4403 DEVICE_REVOKED`. 열지 못하면 `opened` 없이 `closed 1006`과 까닭이 온다. Node로 띄운 더미는 이때 업그레이드를 HTTP 401·403·404로 거절한다.
+- 사진 주소는 `https://…`로 시작하는 절대 주소다. 앱은 앞에 아무것도 붙이지 않는다.
 
 상태는 그 브라우저의 `localStorage`(막혀 있으면 메모리)에 남는다. 같은 브라우저의 탭끼리는 같은 상태를 본다.
 
@@ -76,20 +83,37 @@ github.io는 파일만 내려 줍니다. `POST`는 405로 거절하고 WebSocket
 | 건네주기(`PICKED_UP`) | 나온 뒤 180초 |
 | 직원 부르기에 답하기 | 4초, 끝내기 12초 |
 | 현금 받기 | 8초 |
+| 휴대폰에서 넘긴 주문을 키오스크에서 결제하기(5절) | 12초 |
+
+시간을 바꿀 수 없는 것도 있다.
+
+| 일 | 더미가 하는 것 |
+|---|---|
+| 앱 카드 등록 | 3초 뒤 저절로 끝난다. `registrationUrl`은 안내만 있는 쪽이다. **첫 카드는 승인, 두 번째 카드는 늘 거절**이라 거절 화면도 볼 수 있다 |
+| 앱 카드 결제, 앱 카드 환불 | 1.5초, 2초 뒤 결과가 나온다 |
+| 가까운 매장 | 어디서 부르든 30m, 160m, 290m에 있는 것으로 친다. 진짜로 시청 둘레 2km 안이면 셈한 거리 |
+| 사진 올리기 | 받기만 하고 남기지 않는다. `READY`가 되면 그 매장의 첫 사진이 대신 보인다 |
+| 쉬운 이름 제안 | 처음 메뉴판에 있던 쉬운 이름을 낸다. 없으면 비운다 |
+| 말로 주문 | `ops`가 있으면 그것으로, `null`이면 글을 규칙으로 읽는다. 음성 파일은 받지 않는다(`INVALID_REQUEST`) |
 
 바꾸거나 끌 때 (더미에만 있는 주소, `Idempotency-Key`와 토큰이 필요 없다):
 
 ```text
 GET  /__dummy/state                       지금 상태 요약
 GET  /__dummy/control                     지금 설정
-PUT  /__dummy/control                     {"autopilot":true,"acceptMs":1200,"readyMs":20000,"pickupMs":180000,"claimHelpMs":4000,"doneHelpMs":12000,"cashMs":8000}
+PUT  /__dummy/control                     {"autopilot":true,"acceptMs":1200,"readyMs":20000,"pickupMs":180000,"claimHelpMs":4000,"doneHelpMs":12000,"cashMs":8000,"handoffPayMs":12000}
 POST /__dummy/orders/{orderId}/advance    다음 상태로
 PUT  /__dummy/stock/{storeId}/{targetKey} {"soldOut":true}
-PUT  /__dummy/stores/{storeId}            {"open":false}, {"capabilities":{…}} 처럼 매장 설정 바꾸기
+PUT  /__dummy/stores/{storeId}            {"open":false}, {"capabilities":{"voice":false,"handoffWays":["QR"]}} 처럼 매장 설정 바꾸기
 POST /__dummy/handoffs/claimed            {"code":"22자"} 키오스크가 읽은 것으로 하기 (crossDevice:false, 앱이 부른다)
 POST /__dummy/fail                        {"operationId":"changeCart","code":"SOLD_OUT","times":1} 다음 번 요청을 일부러 실패시키기
+PUT  /__dummy/uploads/{photoId}           startPhotoUpload 의 uploadUrl. 사진을 보내는 곳
 POST /__dummy/reset                       처음으로
 ```
+
+- `handoffWays`는 키오스크가 `heartbeat`로 알린 `nfc`·`qr`에서 셈한다. 위처럼 적으면 그 값으로 두고, `null`을 적으면 다시 셈한다.
+- `/__dummy/fail`로 낸 오류는 기억하지 않는다. 같은 `Idempotency-Key`로 다시 보내면 된다.
+- `reset` 뒤에는 기기를 모르게 된다. 토큰 요청에 `DEVICE_REVOKED`가 오므로 앱은 끊긴 기기처럼 다시 등록하면 된다.
 
 ## 5. 기기가 다를 때의 인계 (`crossDevice: false`)
 
@@ -99,7 +123,7 @@ POST /__dummy/reset                       처음으로
 - 담는 것: 판 번호, 검사값, 메뉴판 버전, 만든 때, 매장·포장, 글자 크기, 번호 힌트, 줄마다 메뉴와 선택과 수량.
 - `claimHandoffCode`를 받은 더미는 자기 것이면 그대로, 모르는 것이면 풀어서 장바구니를 만든다. 만든 지 60초(시계 차이 60초까지 봐줌)가 지났거나 이미 받은 것이면 `HANDOFF_EXPIRED`.
 - 번호 힌트로 양쪽이 같은 번호(600~663)를 낸다.
-- 22자에 다 안 들어가는 큰 장바구니(대략 여섯 줄 넘게)는 넘길 수 없다. `createHandoffCode`의 답 머리글에 `x-dummy-note: too-large`가 붙고, 키오스크에서는 만료된 QR코드로 보인다. 실제 서버에는 없는 제한이다.
+- 22자에 다 안 들어가는 큰 장바구니는 넘길 수 없다. 다섯 줄까지는 늘 들어가고, 여섯 줄부터는 추가 선택과 수량에 따라 다르다(재 보니 아무 선택이나 고른 여섯 줄이 카페 92%, 버거 46%, 한식 100%). `createHandoffCode`의 답 머리글에 `x-dummy-note: too-large`가 붙고, 키오스크에서는 만료된 QR코드로 보인다. 실제 서버에는 없는 제한이다.
 - 휴대폰의 더미는 키오스크가 읽었는지 알 길이 없다. 앱이 `POST /__dummy/handoffs/claimed`를 부르면 `handoff.changed(CLAIMED)`를 내고, 그 뒤는 시간에 따라 결제 12초, 받기, 완성으로 간다. 앱은 `dummy:true`이고 `crossDevice:false`일 때만 넘기기 화면에 “더미 서버: 키오스크가 읽었으면 눌러 주세요” 단추를 보인다. NFC로 넘겼으면 6절의 답이 그 신호다.
 
 진짜로 두 기기가 같은 상태를 보게 하려면 한 컴퓨터에서 `npm start`로 띄우고 두 기기의 주소를 그 컴퓨터로 바꾼다.
@@ -126,3 +150,11 @@ POST /__dummy/reset                       처음으로
 ## 7. 요청을 보낼 때
 
 실제 서버와 똑같이 한다. 더미라고 빼먹지 않는다: `Authorization: Bearer`, `X-Client`, `Idempotency-Key`(담기는 `actionId`), 필요한 곳의 `If-Match`. 더미는 이것들을 실제처럼 검사하고 계약의 오류로 답한다.
+
+- 끊긴 기기에는 `x-errors`에 `DEVICE_REVOKED`가 있는 요청만 그렇게 답한다. 나머지는 `UNAUTHENTICATED`이고, 토큰을 다시 달라고 하면 `DEVICE_REVOKED`가 온다.
+- 기기 서명은 ES256이고 메시지는 `{deviceId}.{signedAt}.{nonce}`다. 서명은 `r`과 `s`를 이은 64바이트를 base64url로 적는다. 안드로이드의 `Signature`는 DER을 주므로 바꿔서 보낸다.
+- 소켓의 `protocols`는 `["ordernow.v1", "bearer.{토큰}"]`.
+
+## 8. 파일로 있는 읽기 주소
+
+바뀌지 않는 것은 github.io에 파일로도 있다: `/v1/stores.json`, `/v1/stores/{지점}/catalog.json`, `layout.json`, `stock.json`, `/openapi.json`. 처음 메뉴판이고, 품절이나 새로 공개한 것은 보이지 않는다. 확장자 없는 `/v1/stores/{지점}/catalog`도 열리지만 github.io가 `application/octet-stream`으로 준다. 앱은 이 파일들을 쓰지 않고 3절의 다리로 부른다.

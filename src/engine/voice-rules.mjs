@@ -1,4 +1,4 @@
-/* GPT 자리를 대신하는 규칙 해석기. 더미에만 있다. 손님 말 → 할 일 목록(계약의 VoiceOps). 못 알아들으면 빈 목록.
+/* 말뜻을 읽는 모델의 자리를 대신하는 규칙 해석기. 더미에만 있다. 손님 말 → 할 일 목록(계약의 VoiceOps). 못 알아들으면 빈 목록.
    틀리게 낸 것은 voice.mjs 의 checkOps 가 한 번 더 막는다. 어긋나면 담지 않고 다시 묻는다 */
 import {plain,namesIn,numbersIn,optionsIn} from '../../contracts/voice.mjs';
 import {visibleGroups} from '../../contracts/price.mjs';
