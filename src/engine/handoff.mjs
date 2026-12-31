@@ -132,7 +132,7 @@ export const handoffHandlers={
 export function claimedElsewhere(x,code){
  const c=x.db.handoffCodes[code],cart=x.db.carts[c?.cartId];if(!c||!cart)fail('NOT_FOUND');
  const before=Object.values(x.db.handoffs).find(h=>h.code===code);if(before)return handoffView(x,before);
- if(cart.lockedBy||cart.paid||cart.revision!==c.cartRevision)fail('HANDOFF_EXPIRED');
+ if(c.expiresAt<=x.now||cart.lockedBy||cart.paid||cart.revision!==c.cartRevision)fail('HANDOFF_EXPIRED');
  c.usedAt=x.now;const h=newHandoff(x,cart,{deviceId:x.id('dev'),label:'매장 키오스크'},{status:'CLAIMED',code,textLevel:c.textLevel,hint:c.hint,expiresAt:c.expiresAt,payAt:x.now+x.db.control.handoffPayMs});
  changed(x,h);return handoffView(x,h);
 }

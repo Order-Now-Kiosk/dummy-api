@@ -7,6 +7,8 @@ import {loadContract} from '../tools/contract.mjs';
 import {world,startCard,report} from './lib/world.mjs';
 
 const {seeds}=loadContract(),NOW=Date.parse('2026-12-31T03:00:00.000Z'),SHAPE=/^[A-Za-z0-9_-]{22}$/;
+/* 코드에 든 시계가 한 바퀴 도는 데 걸리는 시간. 9시간 6분쯤 */
+const TURN=8192*4e3;
 const key=ls=>ls.map(l=>`${l.itemId}|${optionsKey(l.options)}|${l.quantity}`).join('/');
 /* 돌릴 때마다 같은 값이 나오는 난수 */
 const dice=(seed=1)=>n=>{seed=(seed*48271)%2147483647;return seed%n};
@@ -25,8 +27,14 @@ test('여섯 줄까지: 흔한 장바구니는 모두, 아무렇게나 고른 �
   const {list}=choices(seeds[storeId]),roll=dice(),usual=list.filter(c=>c.w>1),row=(from,most)=>({...from[roll(from.length)],quantity:1+roll(most)});let plain=0,any=0;
   for(let n=0;n<500;n++){
    const a=Array.from({length:6},()=>row(usual,2)),b=Array.from({length:6},()=>row(list,3));
-   for(const [ls,hit] of [[a,()=>plain++],[b,()=>any++]]){const code=make(storeId,ls);if(!code)continue;assert.equal(key(open(storeId,code).lines),key(ls));hit()}}
+   for(const [ls,hit] of [[a,()=>plain++],[b,()=>any++]]){const code=make(storeId,ls);if(!code)continue;assert.equal(key(open(storeId,code).lines),key(ls));hit();
+    /* 흔한 여섯 줄은 시계가 몇 바퀴를 돌아도 오래된 것으로 보인다 */
+    if(ls===a)for(let turns=1;turns<2**14;turns*=2)assert.ok(open(storeId,code,NOW+turns*TURN).ageMs>120e3,`${key(ls)} ${turns}바퀴 뒤`)}}
   t.diagnostic(`${storeId}: 추가 선택 없는 여섯 줄 ${plain}/500, 아무 선택이나 여섯 줄 ${any}/500`);assert.equal(plain,500);}
+});
+test('시계가 한 바퀴 도는 때를 사이에 두고도 나이가 맞다',()=>{
+ const turn=Math.ceil(NOW/TURN)*TURN,{list}=choices(seeds.burger),small=[{...list[0],quantity:1}],full=list.filter(c=>c.w===1).slice(-6).map(c=>({...c,quantity:1}));
+ for(const lines of [small,full])for(const [made,read] of [[-20e3,20e3],[-4e3,0],[20e3,-20e3]]){const code=make('burger',lines,{now:turn+made});assert.ok(code);assert.equal(open('burger',code,turn+read).ageMs,read-made)}
 });
 test('한 글자라도 바뀌면, 다른 매장이면, 메뉴판이 바뀌면 받지 않는다',()=>{
  const lines=[{itemId:'ame',options:{temp:['ice'],size:['l']},quantity:2}],code=make('coffee',lines),B64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';let tried=0,passed=0;
@@ -38,7 +46,7 @@ test('한 글자라도 바뀌면, 다른 매장이면, 메뉴판이 바뀌면 �
 /** 휴대폰의 더미와 키오스크의 더미. 시계는 함께 간다 */
 async function pair(lines,skewMs=0){
  const phone=world({crossDevice:false}),shop=world({crossDevice:false,start:phone.now+skewMs}),g=await phone.guest(),k=await shop.device(),s=await g.call('POST','/v1/sessions',{storeId:'coffee',channel:'APP',fulfillment:'TAKEOUT',atStore:true}),cart=await g.add(s,lines);
- const r=await g.raw('POST','/v1/handoff-codes',{cartId:cart.cartId,expectedRevision:cart.revision,textLevel:3}),session=()=>k.call('POST','/v1/sessions',{storeId:'coffee',channel:'KIOSK'});
+ const r=await g.raw('POST','/v1/handoff-codes',{cartId:cart.cartId,expectedRevision:cart.revision,textLevel:3}),session=async()=>{await k.login();return k.call('POST','/v1/sessions',{storeId:'coffee',channel:'KIOSK'})};
  return {phone,shop,g,k,cart,note:r.headers['x-dummy-note'],...r.body,session,claim:async s=>k.raw('POST','/v1/handoff-codes/claim',{sessionId:s.sessionId,code:r.body.code}),pass:async ms=>{await phone.pass(ms);await shop.pass(ms)}};
 }
 const TWO=[{itemId:'ame',options:{temp:['ice'],size:['l']},quantity:1},{itemId:'latte',options:{temp:['hot'],size:['m']},quantity:2}];
@@ -53,6 +61,16 @@ test('넘겨서 결제하면 양쪽에서 같은 번호가 나온다. 같은 요
 });
 test('시간: 60초와 시계 차이 60초까지 받는다',async()=>{
  for(const [skew,wait,want] of [[0,55e3,200],[-50e3,0,200],[50e3,55e3,200],[0,130e3,410],[-70e3,0,410]]){const p=await pair(TWO,skew);await p.pass(wait);assert.equal((await p.claim(await p.session())).status,want,`시계 차이 ${skew/1e3}초, ${wait/1e3}초 뒤`)}
+});
+test('만료된 코드는 며칠 뒤에도 다시 살아나지 않는다',async()=>{
+ for(const wait of [TURN,2*TURN,3*TURN,7*TURN,24*TURN]){const p=await pair(TWO);await p.pass(wait);assert.equal((await p.claim(await p.session())).body.code,'HANDOFF_EXPIRED',`${(wait/36e5).toFixed(1)}시간 뒤`)}
+});
+test('키오스크가 읽었다는 알림도 60초까지만 받는다. 이미 받은 것은 그대로 알려 준다',async()=>{
+ const late=await pair(TWO);await late.pass(61e3);assert.equal((await late.phone.dummy('POST','handoffs/claimed',{code:late.code})).code,'HANDOFF_EXPIRED');
+ /* 만료되면 장바구니는 휴대폰에 그대로 있고 새 코드를 받을 수 있다 */
+ assert.equal((await late.g.raw('POST','/v1/handoff-codes',{cartId:late.cart.cartId,expectedRevision:late.cart.revision})).status,201);
+ const p=await pair(TWO);await p.pass(59e3);const one=await p.phone.dummy('POST','handoffs/claimed',{code:p.code});assert.equal(one.status,'CLAIMED');await p.pass(5e3);
+ assert.equal((await p.phone.dummy('POST','handoffs/claimed',{code:p.code})).handoffId,one.handoffId);
 });
 test('다 안 들어가면 too-large 를 붙이고, 키오스크에는 만료로 보인다',async()=>{
  const {list}=choices(seeds.coffee),big=list.filter(c=>c.w===1).filter((_,i)=>i%41===0).slice(0,10).map(c=>({itemId:c.itemId,options:c.options,quantity:20})),p=await pair(big);
