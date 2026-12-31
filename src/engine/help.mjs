@@ -12,6 +12,7 @@ export function newHelp(x,device,fields){
 export function finishHelp(x,r,event){
  x.move('helpRequest',r,event,'DONE');r.askedText=null;r.doneAt=x.now;
  for(const e of x.store(r.storeId).events)if(e.entityId===r.helpId)e.data.askedText=null;
+ x.forgetWords(body=>body.helpId===r.helpId);
  helpEvent(x,r);
 }
 export function claimHelpAs(x,r,name){x.move('helpRequest',r,'staff.claim','COMING');r.assigneeName=name;r.claimedAt=x.now;helpEvent(x,r)}

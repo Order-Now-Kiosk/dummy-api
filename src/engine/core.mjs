@@ -7,6 +7,9 @@ export class ApiError extends Error{constructor(code,extra={},keep=false){super(
 export const fail=(code,extra,keep)=>{throw new ApiError(code,extra,keep)};
 
 const MIN=60e3,DAY=864e5;
+/* 손님이 한 말이 그대로 들어가거나, 그 말로 지은 글이 들어가는 칸 */
+const WORDS=['heardText','speak','title','text','difference','askedText'];
+const blank=v=>{for(const k in v)if(WORDS.includes(k)&&typeof v[k]==='string')v[k]=v.helpId?null:'';else if(typeof v[k]==='object')blank(v[k])};
 const RANK={STAFF:1,MANAGER:2,OWNER:3};
 
 export function emptyDb(seeds,now){
@@ -48,6 +51,9 @@ export class Ctx{
 
  /* ── 실시간 이벤트. to: staff, display, kiosk, kiosk:dev_…, app, owner:… ── */
  emit(storeId,type,entityId,revision,to,data){const s=this.store(storeId);s.events.push({seq:++s.seq,type,entityId,revision,at:this.at(),to:to.filter(Boolean),data})}
+
+ /** 같은 요청의 기억에서 손님의 말을 지운다. 글만 비우므로 같은 키로 다시 보내면 나머지는 처음과 같은 답이 간다 */
+ forgetWords(hit){for(const [slot,{body}] of Object.entries(this.db.receipts))if((body?.helpId||body?.utteranceId)&&hit(body,slot))blank(body)}
 
  /* ── 토큰. 저장해 두지 않아도 읽을 수 있게 내용을 담고 우리 것인지만 표시한다 ── */
  sign(claims,ms){const exp=this.now+ms,body=packJson({...claims,exp});return {accessToken:`${packJson({alg:'DUMMY',typ:'JWT'})}.${body}.${hash53(this.db.secret+body).toString(36)}`,expiresAt:iso(exp)}}

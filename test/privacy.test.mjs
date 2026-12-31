@@ -25,3 +25,39 @@ test('가린 모양: 앞 여섯 자리와 뒤 네 자리까지만 보인다. 모
  for(const maskedPan of ['1234-56**-****-7890','****-****-****-7890','************7890','1234 56XX XXXX 7890','1234-56**-****-789*','3782-82****-*0005','●●●●-●●●●-●●●●-7890',null,undefined]){
   const w=world(),k=await w.device(),{order}=await orderOne(k),a=await startCard(k,order),r=await report(k,order,a,'APPROVED',maskedPan===undefined?{}:{maskedPan});assert.deepEqual([r.status,r.body.maskedPan],[200,maskedPan??null])}
 });
+
+/* 손님의 말. 메뉴판에 없는 낱말이라 상태에 보이면 손님이 한 말이 남은 것이다 */
+const WORD='쌍화꿀단지',SAID=`아메리카노 하나 주고 ${WORD} 있어요?`,left=w=>w.store.read().split(WORD).length-1;
+/** 글을 비운 것 말고는 처음 받은 답과 같다 */
+function sameButBlank(again,first,path=''){
+ if(typeof first==='string'&&again!==first)return assert.ok(['heardText','speak','title','text','askedText'].includes(path)&&!again,`${path}: ${first} → ${again}`);
+ if(!first||typeof first!=='object')return assert.equal(again,first,path);
+ assert.deepEqual(Object.keys(again),Object.keys(first));for(const k in first)sameButBlank(again[k],first[k],Array.isArray(first)?path:k);
+}
+/** 말로 주문하고 물음에 두 번 답하고 같은 말로 직원을 부른 손님 */
+async function talked(){
+ const w=world(),k=await w.device(),s=await k.call('POST','/v1/sessions',{storeId:'coffee',channel:'KIOSK'}),sent=[];
+ const send=async(...a)=>{const key=crypto.randomUUID(),r=await k.raw(...a,{key});assert.ok(r.status<300);sent.push({a,key,r});return r.body};
+ await w.dummy('PUT','control',{autopilot:false});let v=await k.say(s,SAID);
+ while(v.next==='ASK')v=await send('POST',`/v1/voice/questions/${v.questionId}/answer`,{optionId:v.options[0].optionId});
+ assert.equal(v.next,'ADD');assert.ok(v.then[0].title.includes(WORD));
+ return {w,k,s,send,help:()=>send('POST','/v1/help-requests',{kind:'HELP',sessionId:s.sessionId,step:'MENU',askedText:SAID}),
+  /** 같은 키로 다시 보내도 같은 답이 오고 그 말은 없다 */
+  async replay(){assert.ok(sent.length);await k.login();for(const {a,key,r} of sent){const again=await k.raw(...a,{key});assert.equal(again.status,r.status);sameButBlank(again.body,r.body);assert.ok(!JSON.stringify(again.body).includes(WORD))}}};
+}
+for(const [how,end] of [['끝내면',({k,s})=>k.call('DELETE',`/v1/sessions/${s.sessionId}?reason=HOME`)],['30분 가만히 있으면',({w})=>w.pass(31*60e3)],['새로 시작하면',({k})=>k.call('POST','/v1/sessions',{storeId:'coffee',channel:'KIOSK'})]])
+ test(`손님의 말: 세션을 ${how} 말로 주문의 답에서도 지운다`,async()=>{const c=await talked();assert.ok(left(c.w)>0);await end(c);assert.equal(left(c.w),0);await c.replay()});
+test('손님의 말: 도움이 끝나면 부른 답과 간다고 한 답에서도 지운다',async()=>{
+ for(const how of ['staff','customer']){
+  const c=await talked(),{w,k,s}=c,h=await c.help(),again=await c.help();assert.equal(again.helpId,h.helpId);
+  const staff=await w.staff(),key=crypto.randomUUID(),claim=()=>staff.call('POST',`/v1/help-requests/${h.helpId}/claim`,undefined,{key}),first=await claim();assert.equal(first.askedText,SAID);
+  await k.call('DELETE',`/v1/sessions/${s.sessionId}?reason=HOME`);
+  /* 손님이 떠나도 직원은 끝낼 때까지 무엇을 물었는지 본다. 기기의 답에는 없다 */
+  assert.equal((await staff.call('GET','/v1/stores/coffee/help-requests')).helpRequests[0].askedText,SAID);await c.replay();
+  if(how==='staff')await staff.call('POST',`/v1/help-requests/${h.helpId}/complete`);else await k.call('POST',`/v1/help-requests/${h.helpId}/cancel`);
+  assert.equal(left(w),0,how);await c.replay();sameButBlank(await claim(),first)}
+});
+test('손님의 말: 쓰던 손님이 남아 있어도 도움이 끝나면 부른 답에서 지운다',async()=>{
+ const c=await talked(),h=await c.help(),n=left(c.w);await c.k.call('POST',`/v1/help-requests/${h.helpId}/cancel`);
+ assert.ok(!Object.values(c.w.db().receipts).some(r=>r.body?.helpId&&JSON.stringify(r).includes(WORD)));assert.ok(left(c.w)<n);
+});
