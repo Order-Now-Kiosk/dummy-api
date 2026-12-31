@@ -10,7 +10,7 @@ export const fail=(code,extra,keep)=>{throw new ApiError(code,extra,keep)};
 const MIN=60e3,DAY=864e5;
 /* 손님이 한 말이 그대로 들어가거나, 그 말로 지은 글이 들어가는 칸 */
 const WORDS=['heardText','speak','title','text','difference','askedText'];
-const blank=v=>{for(const k in v)if(WORDS.includes(k)&&typeof v[k]==='string')v[k]=v.helpId?null:'';else if(typeof v[k]==='object')blank(v[k])};
+const blank=v=>{for(const k in v)if(WORDS.includes(k)&&typeof v[k]==='string')v[k]='';else if(typeof v[k]==='object')blank(v[k])};
 const RANK={STAFF:1,MANAGER:2,OWNER:3};
 
 export function emptyDb(seeds,now){
@@ -27,9 +27,10 @@ export function emptyDb(seeds,now){
  return db;
 }
 
-/** 예전 판이 저장한 상태에 없는 칸을 채운다. 쓰던 브라우저를 처음으로 되돌리지 않아도 된다 */
+/** 예전 판이 저장한 상태에 없는 칸을 채우고, 이제 남기지 않는 손님의 말을 지운다. 쓰던 브라우저를 처음으로 되돌리지 않아도 된다 */
 export function upgrade(db,now){
  for(const s of Object.values(db.stores)){s.settings.closedDates??=[];if(s.acceptingAt===undefined)s.acceptingAt=nextChange(s.settings,now)}
+ for(const r of Object.values(db.receipts))if(r.body?.helpId)r.body.askedText=null;
  for(const d of Object.values(db.devices)){d.place??=null;d.paused??=false}
  return db;
 }
@@ -59,8 +60,8 @@ export class Ctx{
  /* ── 실시간 이벤트. to: staff, staff:dev_…, display, kiosk, kiosk:dev_…, app, owner:… ── */
  emit(storeId,type,entityId,revision,to,data){const s=this.store(storeId);s.events.push({seq:++s.seq,type,entityId,revision,at:this.at(),to:to.filter(Boolean),data})}
 
- /** 같은 요청의 기억에서 손님의 말을 지운다. 글만 비우므로 같은 키로 다시 보내면 나머지는 처음과 같은 답이 간다 */
- forgetWords(hit){for(const [slot,{body}] of Object.entries(this.db.receipts))if((body?.helpId||body?.utteranceId)&&hit(body,slot))blank(body)}
+ /** 이 기기에 준 말로 주문의 답에서 손님의 말을 지운다. 글만 비우므로 같은 키로 다시 보내면 나머지는 처음과 같은 답이 간다 */
+ forgetWords(deviceId){for(const [slot,{body}] of Object.entries(this.db.receipts))if(body?.utteranceId&&slot.startsWith(deviceId+'|'))blank(body)}
 
  /* ── 토큰. 저장해 두지 않아도 읽을 수 있게 내용을 담고 우리 것인지만 표시한다 ── */
  sign(claims,ms){const exp=this.now+ms,body=packJson({...claims,exp});return {accessToken:`${packJson({alg:'DUMMY',typ:'JWT'})}.${body}.${hash53(this.db.secret+body).toString(36)}`,expiresAt:iso(exp)}}

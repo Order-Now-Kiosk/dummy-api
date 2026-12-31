@@ -47,7 +47,7 @@ export function endSessionNow(x,s,status,reason){
   if(r.kind==='CASH'&&!liveAttempt(x,order))finishHelp(x,r,'auto_resolved');
   else{x.move('helpRequest',r,'session.ended',r.status);r.customerLeft=true;helpEvent(x,r)}}
  for(const q of Object.values(x.db.questions))if(q.sessionId===s.sessionId)delete x.db.questions[q.questionId];
- if(s.deviceId)x.forgetWords((_,slot)=>slot.startsWith(s.deviceId+'|'));
+ if(s.deviceId)x.forgetWords(s.deviceId);
  if(cart.sessionId===s.sessionId&&cart.status==='OPEN'&&!openOrder(x,cart)){cart.status='CLOSED';cart.lines=[]}
 }
 

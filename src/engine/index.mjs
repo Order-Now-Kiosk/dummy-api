@@ -8,6 +8,7 @@ import {nextJob} from './jobs.mjs';
 import {Socket} from './sockets.mjs';
 import {dummyRoute} from './dummy.mjs';
 import {verifySignature} from './devices.mjs';
+import {withWords,withoutWords} from './help.mjs';
 import {handlers} from './handlers.mjs';
 
 /** 가린 카드번호. 앞 여섯 자리와 뒤 네 자리까지만 보이고 그 사이는 가렸다. 붙임표와 빈칸은 세지 않는다 */
@@ -69,11 +70,11 @@ export function createEngine({contract,store=memoryStore(),now=Date.now,base='',
   if(storeId&&!x.db.stores[storeId])fail(op.errors.includes('NOT_FOUND')?'NOT_FOUND':'FORBIDDEN');
   const key=op.params.some(p=>p.name==='Idempotency-Key')&&headers['idempotency-key'],slot=key&&`${x.who?.id||'-'}|${op.id}|${key}`,mark=key&&hash53(stable([params,query,body??null]));
   const old=slot&&x.db.receipts[slot];
-  if(old){if(old.mark!==mark)fail('KEY_REUSED');if(old.code)fail(old.code,old.extra);Object.assign(x.headers,old.headers);return [old.status,old.body]}
+  if(old){if(old.mark!==mark)fail('KEY_REUSED');if(old.code)fail(old.code,old.extra);Object.assign(x.headers,old.headers);return [old.status,withWords(x,old.body)]}
   if(op.id==='changeCart'&&key!==body.actionId)fail('INVALID_REQUEST',{errors:[{field:'Idempotency-Key',code:'INVALID_REQUEST',message:'actionId 와 같은 값이어야 해요'}]});
   takeFault(x,op);
   const remember=r=>{if(slot)db.receipts[slot]={mark,at:x.now,...r}};
-  try{const [status,out]=handlers[op.id](x,{params,query,body,headers}),r=[status,clone(out)];remember({status,body:r[1],headers:x.headers});return r}
+  try{const [status,out]=handlers[op.id](x,{params,query,body,headers}),r=[status,clone(out)];remember({status,body:withoutWords(r[1]),headers:x.headers});return r}
   catch(e){if(e instanceof ApiError&&errors[e.code].http<500)e.remember=()=>remember({code:e.code,extra:e.extra});throw e}
  }
  const errorBody=(code,extra)=>({code,message:errors[code].screen,requestId:'req_'+newCode().slice(0,10),...extra});

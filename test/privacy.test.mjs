@@ -61,3 +61,14 @@ test('손님의 말: 쓰던 손님이 남아 있어도 도움이 끝나면 부�
  const c=await talked(),h=await c.help(),n=left(c.w);await c.k.call('POST',`/v1/help-requests/${h.helpId}/cancel`);
  assert.ok(!Object.values(c.w.db().receipts).some(r=>r.body?.helpId&&JSON.stringify(r).includes(WORD)));assert.ok(left(c.w)<n);
 });
+test('손님의 말: 도움이 끝나기 전에도 같은 요청의 기억에는 두지 않는다. 다시 보낸 직원에게는 도움에 남은 말을 보인다',async()=>{
+ const c=await talked(),{w,k,s}=c,remembered=()=>Object.values(w.db().receipts).filter(r=>JSON.stringify(r).includes(WORD)).length,h=await c.help(),kim=await w.staff(),key=crypto.randomUUID(),url=`/v1/help-requests/${h.helpId}`,claim=()=>kim.call('POST',url+'/claim',undefined,{key}),first=await claim();
+ await k.call('DELETE',`/v1/sessions/${s.sessionId}?reason=HOME`);assert.equal(remembered(),0);assert.deepEqual(await claim(),first);await c.replay();
+ /* 손님이 떠난 뒤에 간다고 해도 남지 않는다 */
+ const c2=await talked(),h2=await c2.help();await c2.k.call('DELETE',`/v1/sessions/${c2.s.sessionId}?reason=HOME`);assert.equal((await (await c2.w.staff()).call('POST',`/v1/help-requests/${h2.helpId}/claim`)).askedText,SAID);
+ assert.equal(Object.values(c2.w.db().receipts).filter(r=>JSON.stringify(r).includes(WORD)).length,0);
+ await kim.call('POST',url+'/complete');assert.equal(left(w),0);assert.deepEqual(await claim(),{...first,askedText:null});
+});
+test('손님의 말: 예전 판이 기억해 둔 직원의 답에서도 지운다',async()=>{
+ const c=await talked(),h=await c.help();c.w.edit(db=>{Object.values(db.receipts).find(r=>r.body?.helpId).body.askedText=SAID});await c.w.pass(1);assert.ok(!Object.values(c.w.db().receipts).some(r=>r.body?.helpId&&JSON.stringify(r).includes(WORD)));assert.ok(h.askedText);
+});

@@ -2,6 +2,9 @@
 import {fail} from './core.mjs';
 
 export const helpView=(r,withText=true)=>({helpId:r.helpId,kind:r.kind,deviceId:r.deviceId,deviceLabel:r.deviceLabel,status:r.status,step:r.step,askedText:withText?r.askedText:null,amountWon:r.amountWon,itemCount:r.itemCount,orderId:r.orderId,assigneeName:r.assigneeName,customerLeft:r.customerLeft,createdAt:new Date(r.createdAt).toISOString()});
+/** 도움에 관한 답은 손님의 말을 빼고 기억하고, 같은 요청이 다시 오면 도움에 남아 있는 말을 넣어 준다. 끝난 도움이거나 손님이 떠난 기기면 없다 */
+export const withoutWords=body=>body?.helpId?{...body,askedText:null}:body;
+export function withWords(x,body){const r=x.db.help[body?.helpId];return r&&!(r.customerLeft&&r.deviceId===x.who.id)?{...body,askedText:r.askedText}:body}
 /** 키오스크에는 자기 요청만, 손님이 한 말 없이 간다 */
 export function helpEvent(x,r){x.emit(r.storeId,'help.changed',r.helpId,r.revision,['staff'],helpView(r));x.emit(r.storeId,'help.changed',r.helpId,r.revision,['kiosk:'+r.deviceId],helpView(r,false))}
 
@@ -12,7 +15,6 @@ export function newHelp(x,device,fields){
 export function finishHelp(x,r,event){
  x.move('helpRequest',r,event,'DONE');r.askedText=null;r.doneAt=x.now;
  for(const e of x.store(r.storeId).events)if(e.entityId===r.helpId)e.data.askedText=null;
- x.forgetWords(body=>body.helpId===r.helpId);
  helpEvent(x,r);
 }
 export function claimHelpAs(x,r,name){x.move('helpRequest',r,'staff.claim','COMING');r.assigneeName=name;r.claimedAt=x.now;helpEvent(x,r)}
