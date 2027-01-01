@@ -29,8 +29,8 @@ function checkStock(r,{seed,talk}){
 function present(x,r,{session,cart,from,heard,seed,stock,talk}){
  const {db}=x,base={utteranceId:from.utteranceId,heardText:heard,expectedRevision:from.expectedRevision},actionId='act_'+from.utteranceId.slice(4),rest=(r.then||[]).map(t=>({...t,after:t.after||(['ADD','CHANGE'].includes(r.next)?r.cart:undefined)}));
  const then=rest.length?{then:rest.map(t=>{const {items,addable,askedText,reason,...v}=talk.side(t,heard);return v})}:{};
- const question=kind=>{for(const q of Object.values(db.questions))if(q.sessionId===session.sessionId)delete db.questions[q.questionId];
-  const q={questionId:x.id('qst'),sessionId:session.sessionId,cartRevision:cart.revision,kind,groupId:r.askGroup??null,optionIds:r.askGroup?talk.group(r.askGroup).options.map(o=>o.optionId):[],held:clone(r.held),steps:clone(r.steps||[]),then:clone(r.then||[]),utteranceId:from.utteranceId,expectedRevision:from.expectedRevision,heard,answered:false};
+ const question=(kind,more={})=>{for(const q of Object.values(db.questions))if(q.sessionId===session.sessionId)delete db.questions[q.questionId];
+  const q={questionId:x.id('qst'),sessionId:session.sessionId,cartRevision:cart.revision,kind,groupId:r.askGroup??null,optionIds:r.askGroup?talk.group(r.askGroup).options.map(o=>o.optionId):[],held:clone(r.held||[]),steps:clone(r.steps||[]),then:clone(r.then||[]),utteranceId:from.utteranceId,expectedRevision:from.expectedRevision,heard,answered:false,...clone(more)};
   db.questions[q.questionId]=q;return q.questionId};
  switch(r.next){
   case 'ADD':return {next:'ADD',...base,actionId,...talk.add(r.lines),...then};
@@ -38,7 +38,8 @@ function present(x,r,{session,cart,from,heard,seed,stock,talk}){
   case 'UNDO':{const l=from.lastChange,line=cart.lines.find(q=>q.lineId===l.lineId);return {next:'UNDO',...base,actionId,undoOf:l.actionId,speak:l.addedQuantity&&line?`방금 담은 ${josa(talk.name(line),'을','를')} 뺐어요.`:'방금 바꾼 것을 되돌렸어요.'}}
   case 'ASK':return {next:'ASK',...base,...talk.ask(r.askItem,r.askGroup,r.held),questionId:question('ASK'),...then};
   case 'OFFER':return {next:'OFFER',...base,...talk.offer(r),questionId:question('OFFER'),...then};
-  default:{const v=talk.side(r,heard);return {...base,...v,...(r.next==='TELL'?then:{})}}
+  default:{const v=talk.side(r,heard),mine=r.next!=='TELL'?null:r.topic==='WHICH'&&r.op?question('WHICH',{op:r.op,lineIds:r.lineIds,held:[]}):v.addable&&ASKS.has(r.topic)?question('ABOUT',{held:[v.addable],topic:r.topic,steps:[],then:[]}):null;
+   return {...base,...v,...(mine?{questionId:mine}:{}),...(mine&&r.topic==='WHICH'?{lineIds:r.lineIds}:{}),...(r.next==='TELL'?then:{})}}
  }
 }
 /* 물어본 일의 자세한 내용(고른 것, 개수)은 decide 가 주지 않으므로 할 일 목록에서 이어 붙인다 */
@@ -50,14 +51,17 @@ function finish(x,r,ops,s){
  return present(x,checkStock(all,s),s);
 }
 
+/** 방금 뺀 줄. “콜라가 아니라 사이다요”로 고쳐 말하면 도로 담는다 */
+const droppedBy=(x,last)=>{const a=last&&x.db.actions[last.actionId];return a?a.before.lines.flatMap(l=>{const n=l.quantity-(a.after.lines.find(n=>n.lineId===l.lineId)?.quantity??0);return n>0?[{itemId:l.itemId,options:l.options,quantity:n}]:[]}):[]};
+
 export const voiceHandlers={
  resolveVoice(x,{body}){
   const session=activeSession(x,body.sessionId),cart=x.db.carts[session.cartId];if(cart.cartId!==body.cartId)fail('INVALID_REQUEST',{errors:[{field:'cartId',code:'INVALID_REQUEST',message:'이 세션의 장바구니가 아니에요'}]});
   if(!x.capabilities(session.storeId).voice)fail('VOICE_UNAVAILABLE');
   if(!body.text)fail('INVALID_REQUEST',{errors:[{field:'text',code:'INVALID_REQUEST',message:'더미는 받아 적은 글만 받아요'}]});
   const env=talkFor(x,session,cart),q=body.pending&&x.db.questions[body.pending.questionId],pending=q&&!q.answered&&q.sessionId===session.sessionId&&q.cartRevision===cart.revision?q:null;
-  const ctx={seed:env.seed,hints:x.env.hints,text:body.text,cart:cartOf(cart),lastChange:body.lastChange,pending,screen:body.screen,similar:body.similar,focus:body.focus};
-  const ops=V.quickOps(ctx)||body.ops||interpret(ctx),r=V.resolve(ops,ctx);
+  const ctx={seed:env.seed,hints:x.env.hints,text:body.text,cart:cartOf(cart),lastChange:body.lastChange,pending,screen:body.screen,similar:body.similar,focus:body.focus,dropped:droppedBy(x,body.lastChange)};
+  const ops=V.followOps(ctx)||V.quickOps(ctx)||body.ops||interpret(V.told(pending)?{...ctx,pending:null}:ctx),r=V.resolve(ops,ctx);
   if(ops.some(o=>o.op==='ANSWER')&&pending&&r.next!=='RETRY')q.answered=true;
   return [200,finish(x,r,ops,{...env,session,cart,from:body,heard:r.next==='RETRY'?body.text:tidy(body.text)})];
  },
@@ -65,8 +69,8 @@ export const voiceHandlers={
   const q=x.db.questions[params.questionId],s=q&&x.db.sessions[q.sessionId];if(!s||s.deviceId!==x.who.id)fail('NOT_FOUND');
   const session=activeSession(x,q.sessionId),cart=x.db.carts[session.cartId],env={...talkFor(x,session,cart),session,cart,from:q,heard:q.heard};
   if(q.answered||q.cartRevision!==cart.revision)return [200,present(x,{next:'RETRY',reason:'STALE_QUESTION'},env)];
-  if(body.optionId!=null&&!q.optionIds.includes(body.optionId)||body.optionId==null&&(body.accepted==null||q.kind==='ASK'&&body.accepted))fail('INVALID_REQUEST',{errors:[{field:q.kind==='ASK'?'optionId':'accepted',code:'INVALID_REQUEST',message:'물음에 맞는 답이 아니에요'}]});
-  const ops=[{op:'ANSWER',questionId:q.questionId,accepted:body.optionId!=null?null:body.accepted,choices:body.optionId!=null?[{groupId:q.groupId,optionIds:[body.optionId],said:''}]:[],said:''}];
+  if(body.optionId!=null&&!(q.lineIds||q.optionIds).includes(body.optionId)||body.optionId==null&&(body.accepted==null||q.kind==='ASK'&&body.accepted))fail('INVALID_REQUEST',{errors:[{field:q.kind==='ASK'?'optionId':'accepted',code:'INVALID_REQUEST',message:'물음에 맞는 답이 아니에요'}]});
+  const ops=[q.kind==='WHICH'&&body.optionId!=null?{op:'ANSWER',questionId:q.questionId,accepted:true,lineIds:[body.optionId],choices:[],said:''}:{op:'ANSWER',questionId:q.questionId,accepted:body.optionId!=null?null:body.accepted,choices:body.optionId!=null?[{groupId:q.groupId,optionIds:[body.optionId],said:''}]:[],said:''}];
   q.answered=true;return [200,finish(x,V.decide(ops,{seed:env.seed,cart:cartOf(cart),pending:q,screen:'MENU'}),ops,env)];
  },
 };

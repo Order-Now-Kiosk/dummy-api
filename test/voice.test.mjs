@@ -8,7 +8,7 @@ import {loadContract} from '../tools/contract.mjs';
 import {world} from './lib/world.mjs';
 import {sentences} from './voice-sentences.mjs';
 
-const {seeds,hints}=loadContract(),CASES=new URL('../../PRD/packages/contracts/voice-cases.json',import.meta.url),cases=fs.existsSync(CASES)?JSON.parse(fs.readFileSync(CASES,'utf8')).cases:null,skip=cases?false:'voice-cases.json 은 공개하지 않는다. ../PRD 가 있을 때만 본다';
+const {seeds,hints}=loadContract(),CASES=new URL('../../PRD/packages/contracts/voice-cases.json',import.meta.url),all=fs.existsSync(CASES)?JSON.parse(fs.readFileSync(CASES,'utf8')):null,cases=all?.cases,skip=cases?false:'voice-cases.json 은 공개하지 않는다. ../PRD 가 있을 때만 본다';
 const key=(store,ls=[])=>ls.map(l=>{const p=priceSelection(seeds[store],l);return `${l.itemId} ${optionsKey(p.ok?p.options:l.options||{})} x${l.quantity}`}).sort().join('; ');
 const DOES=['ADD','CHANGE','UNDO'];
 
@@ -40,4 +40,16 @@ for(const [name,own] of [['정답 할 일 목록을 보내면',true],['글만 �
   if(!bad.length)ok++;else{if(DOES.includes(r.next))silent.push(c.id);t.diagnostic(`${c.id} “${c.text}” ${bad.join(' / ')}`)}}
  t.diagnostic(`맞음 ${ok}/${cases.length}, 말없이 잘못 담음 ${silent.length}`);
  assert.deepEqual(silent,[]);assert.ok(ok>=cases.length*.98,`${ok}개만 맞았다`);
+});
+
+/* 방금 뺀 것(dropped)은 서버가 제 기록에서 찾으므로 여기서는 넣을 수 없다. 그런 대화는 voice-talks 에서 본다 */
+test('이어서 하는 말의 사례: 글만 보내도 앞의 물음과 알림에 이어서 푼다',{skip},async t=>{
+ const w=world(),kiosks={},follow=all.follow.filter(c=>!c.dropped);for(const s of ['coffee','burger','korean'])kiosks[s]=await w.device(s);const bad=[];
+ for(const c of follow){
+  const e=c.expect,r=await ask(w,kiosks[c.store],c,null),plan=V.resolve([],{seed:seeds[c.store],hints,screen:'MENU',...c});
+  if(r.next!==e.next)bad.push(`${c.id} “${c.text}” ${r.next} (기대 ${e.next})`);
+  if((e.lineIds||[]).length!==(r.lineIds||[]).length)bad.push(`${c.id} “${c.text}” 고를 줄 ${r.lineIds?.length||0}`);
+  if(key(c.store,plan.cart)!==key(c.store,e.cart||c.cart))bad.push(`${c.id} “${c.text}” 장바구니 ${key(c.store,plan.cart)}`);
+ }
+ t.diagnostic(`사례 ${follow.length}개`);assert.deepEqual(bad,[]);
 });

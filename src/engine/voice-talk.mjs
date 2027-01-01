@@ -34,7 +34,7 @@ export function talker({seed,stock,total,number,pickup}){
    if(c.op==='SET_FULFILLMENT'){const w=c.fulfillment==='TAKEOUT'?'포장으로':'먹고 가기로';labels.push(w);said.push(`${w} 할게요`);continue}
    const l=find(c.lineId),n=name(l);
    if(c.op==='REMOVE'){labels.push(`${n} 빼기`);said.push(`${josa(n,'을','를')} 뺐어요`)}
-   if(c.op==='SET_QUANTITY'){const q=count(c.quantity,item(l.itemId).unit);labels.push(`${n} ${q}`);said.push(`${josa(n,'은','는')} ${q}${/[잔개장명판줄]$/.test(q)?'이에요':ends(q).slice(q.length)}`)}
+   if(c.op==='SET_QUANTITY'){const q=count(c.quantity,item(l.itemId).unit);labels.push(`${n} ${q}`);said.push(`${josa(n,'은','는')} ${ends(q)}`)}
    if(c.op==='SET_OPTIONS'){
     const was=picked(l).map(o=>o.optionId),now=picked({...l,options:c.options}),fresh=now.filter(o=>!was.includes(o.optionId)),off=picked(l).filter(o=>!now.some(x=>x.optionId===o.optionId)),who=c.applyQuantity?`${n} ${count(c.applyQuantity,item(l.itemId).unit)}만`:n;
     labels.push([who,...(fresh.length?fresh.map(short):off.map(o=>`${short(o)} 취소`))].join(' '));
@@ -115,7 +115,7 @@ export function talker({seed,stock,total,number,pickup}){
     return plainTell(cs.length?`네, 돼요. ${cs.map(o=>o.easyName).join(', ')} 드릴 수 있어요`:'네, 있어요',i.note&&!/요$/.test(i.note)?`${ends(i.note)}.`:i.note?i.note+'.':'',{...own,...(own.addable?{addable:{...own.addable,options:Object.fromEntries((ask.choices||[]).filter(c=>i.groupIds.includes(c.groupId)).map(c=>[c.groupId,c.optionIds]))}}:{})})}
    case 'KEPT':return plainTell('네, 그대로 둘게요','천천히 골라 보세요.');
    case 'NOT_IN_CART':return plainTell(q.name?`${josa(q.name,'은','는')} 담은 메뉴에 없어요`:'담은 메뉴에 없어요');
-   case 'WHICH':return q.items?.length?plainTell('어떤 메뉴요?','메뉴 이름을 같이 말씀해 주세요.',{items:[...new Set(q.items)]}):plainTell('아직 담은 메뉴가 없어요','먼저 드실 메뉴를 골라 주세요.');
+   case 'WHICH':return q.items?.length?plainTell(q.op?.op==='REMOVE'?'어떤 메뉴를 뺄까요?':'어떤 메뉴요?','이름을 말씀하시거나 눌러 주세요.',{items:[...new Set(q.items)]}):plainTell('아직 담은 메뉴가 없어요','먼저 드실 메뉴를 골라 주세요.');
    case 'TOO_MANY':return staff('한 번에 담을 수 있는 수량을 넘었어요','많이 필요하시면 직원에게 말씀해 주세요.','한 번에 담을 수 있는 수량을 넘었어요. 직원을 불러 드릴까요?');
    case 'NO_SUCH_OPTION':return q.unsupported?.length?staff(`${josa(`‘${q.unsupported[0]}’`,'은','는')} 고를 수 없어요`,'꼭 필요하면 직원을 불러 주세요.',`${josa(`‘${q.unsupported[0]}’`,'은','는')} 고를 수 없어요. 꼭 필요하면 직원을 불러 주세요.`):plainTell('그 메뉴에서는 고를 수 없어요','따뜻한 음료에는 얼음이 안 들어가요. 차가운 걸로 바꾸시려면 “차갑게”라고 말씀해 주세요.');
    case 'EMPTY_CART':return plainTell('먼저 드실 메뉴를 골라 주세요');

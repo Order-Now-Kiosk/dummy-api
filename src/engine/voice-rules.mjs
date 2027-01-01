@@ -161,7 +161,7 @@ export function interpret(ctx){
    const w=[p.from,p.to],after=t.slice(p.s[1]),count=nums.filter(n=>inside(n.s,w)&&!lost(n.s)&&!inside(n.s,p.s)),name=said(...p.s);
    if(p.alt){const cs=last(pick(seed.groups,w).filter(o=>!touch(o.s,p.s)));return [{op:'ADD',itemId:null,name,quantity:count.find(n=>!cs.some(o=>touch(o.s,n.s)))?.v??null,choices:cs.map(choice),unsupported:[],said:said(...w)}]}
    const it=item(p.itemId),line=c.cart.findLast(l=>l.itemId===p.itemId),o=options4(it,w,p.s),free=count.filter(n=>!o.spans.some(s=>touch(s,n.s)));
-   const removing=after.match(new RegExp(`^(은|는|을|를|도|만|이랑)?((${Object.values(hints.numbers).flat().join('|')}|\\d+)(${units})?만?)?(됐어요?|이제)?(빼(?!고\\S)|빼고$|취소|안먹|지워)`));
+   const removing=after.match(new RegExp(`^(은|는|을|를|도|만|이랑)?((${Object.values(hints.numbers).flat().join('|')}|\\d+)(${units})?만?)?(됐어요?|이제)?(빼(?!고\\S)|빼고$|취소|안먹|지워|없애|삭제|치워)`));
    if(removing)return [{op:'REMOVE',lineId:line?.lineId??null,name:line?null:name,count:line&&free[0]?.v<line.quantity?free[0].v:null,said:said(p.s[0],w[1])}];
    /* “라떼로 바꿔 줘”, “콜라를 사이다로 바꿔 줘” */
    if(/^(으로|로)\S*(바꿔|바꾸|변경|교체)/.test(after)&&c.cart.length){
