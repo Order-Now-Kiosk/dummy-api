@@ -21,10 +21,9 @@ function decide(s,device,ms){
  if(![day-1,day].some(d=>shifts(s,d).some(([from,to])=>from<=ms&&ms<to)))return no('OUT_OF_HOURS',nextOpen(s,ms));
  return device?.paused?no('DEVICE_PAUSED'):{open:true,reason:null,nextOpenAt:null};
 }
-/** 저장할 영업시간과 쉬는 날. 지난 날짜는 뺀다. 셈할 수 없는 값은 받지 않는다 */
+/** 저장할 영업시간과 쉬는 날. 지난 날짜는 뺀다. 요일과 시각의 모양은 계약(StoreSettings)이 먼저 거른다 */
 export function cleanTimes(x,{hours,closedDates}){
- const errors=[],no=(field,message)=>errors.push({field,code:'INVALID_REQUEST',message}),time=/^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
- for(const [day,list] of Object.entries(hours)){if(!WEEK.includes(day))no('hours.'+day,'요일은 mon 부터 sun 까지예요');list.forEach((pair,i)=>{if(!pair.every(t=>time.test(t))||pair[0]==='24:00')no(`hours.${day}[${i}]`,'시각은 08:00 처럼 적어요')})}
+ const errors=[],no=(field,message)=>errors.push({field,code:'INVALID_REQUEST',message});
  closedDates.forEach((d,i)=>{const ms=Date.parse(d);if(Number.isNaN(ms)||dateOf(dayOf(ms))!==d)no(`closedDates[${i}]`,'없는 날짜예요')});
  if(errors.length)fail('INVALID_REQUEST',{errors:errors.slice(0,20)});
  const today=dateOf(dayOf(x.now));return {hours,closedDates:closedDates.filter(d=>d>=today)};

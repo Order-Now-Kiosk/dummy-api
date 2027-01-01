@@ -58,7 +58,7 @@ export function priced(x,cart,selection,at){
  const p=item&&!item.active?{ok:false,errors:[{field:'itemId',code:'ITEM_NOT_FOUND'}]}:priceSelection(catalog,selection,x.stock(cart.storeId));
  if(p.ok)return p;
  const [from,code]=PRICE_ERRORS.find(([k])=>p.errors.some(e=>e.code===k));
- return fail(code,{errors:p.errors.filter(e=>e.code===from).map(e=>({field:at?`${at}.${e.field}`:e.field,code}))});
+ return fail(code,{errors:p.errors.filter(e=>e.code===from).map(e=>({field:at?`${at}.${e.field}`:e.field,code})),maxQuantity:item?.maxQuantity});
 }
 const same=(a,b)=>a.itemId===b.itemId&&optionsKey(a.options)===optionsKey(b.options);
 const lineOf=(cart,lineId)=>cart.lines.find(l=>l.lineId===lineId)||fail('NOT_FOUND');
@@ -68,7 +68,7 @@ const maxOf=(x,cart,itemId)=>x.catalog(cart.storeId,cart.catalogVersion).items.f
 function put(x,cart,line){
  const old=cart.lines.find(l=>same(l,line));
  if(!old){const l={lineId:x.id('lin'),...line};cart.lines.push(l);return l}
- if(old.quantity+line.quantity>maxOf(x,cart,line.itemId))fail('QUANTITY_LIMIT');
+ const maxQuantity=maxOf(x,cart,line.itemId);if(old.quantity+line.quantity>maxQuantity)fail('QUANTITY_LIMIT',{maxQuantity});
  old.quantity+=line.quantity;return old;
 }
 /** 명령 하나를 하고 마지막으로 바뀐 줄을 돌려준다 */

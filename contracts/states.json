@@ -135,14 +135,14 @@
           "from": "AWAITING_CARD",
           "event": "customer.back",
           "to": "CANCELLED",
-          "guard": "단말기가 취소됐다고 답했다",
+          "guard": "단말기가 취소됐다고 답했다. 답이 없으면 그대로 두고 다시 묻는다",
           "effect": "결제 방법 화면으로"
         },
         {
           "from": "AWAITING_CARD",
           "event": "cart.changed",
           "to": "CANCELLED",
-          "guard": "단말기가 취소됐다고 답했다",
+          "guard": "단말기가 취소됐다고 답했다. 답이 없으면 그대로 두고 다시 묻는다",
           "effect": "주문을 닫고 주문 확인 화면으로. 담은 메뉴가 없으면 메뉴 화면으로"
         },
         {
@@ -201,7 +201,7 @@
           "from": "UNKNOWN",
           "event": "inquiry.approved",
           "to": "SUCCEEDED",
-          "guard": "금액과 단말기가 같다"
+          "guard": "금액과 단말기가 같고 거래번호가 처음이다"
         },
         {
           "from": "UNKNOWN",

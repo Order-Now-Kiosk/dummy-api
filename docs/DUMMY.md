@@ -118,7 +118,7 @@ POST /__dummy/reset                       처음으로
   |---|---|---|
   | `stores/{storeId}` `{"open":false}` | `STORE_PAUSED` (매장 멈춤) | `{"open":true}` |
   | `stores/{storeId}` `{"closedDates":["2027-01-01"]}` | 그날이면 `CLOSED_DATE` | `{"closedDates":[]}` |
-  | `stores/{storeId}` `{"hours":{"mon":[["08:00","22:00"]]}}` | 그 시간이 아니면 `OUT_OF_HOURS`. 적지 않은 요일은 쉰다 | `{"hours":null}` 이면 늘 연다 |
+  | `stores/{storeId}` `{"hours":{"mon":[["08:00","22:00"]]}}` | 그 시간이 아니면 `OUT_OF_HOURS`. 적지 않은 요일은 쉰다. 시각은 `00:00`부터 `23:59`까지이고, 자정에 닫으면 `00:00`, 하루 내내면 `["00:00","00:00"]`이다 | `{"hours":null}` 이면 늘 연다 |
   | `devices/{deviceId}` `{"paused":true}` | `DEVICE_PAUSED` | `{"paused":false}` |
 
   바뀌면 곧바로 `accepting.changed`가 간다. 여는 때와 닫는 때에는 그 시각에 간다. `{"open":true}`는 멈춤만 푼다. 쉬는 날이거나 영업시간이 아니면 그대로 닫혀 있다. 답의 `accepting`에서 지금 값을 본다.
@@ -171,7 +171,8 @@ POST /__dummy/reset                       처음으로
 - 소켓의 `protocols`는 `["ordernow.v1", "bearer.{토큰}"]`.
 - `reportPaymentResult`의 `maskedPan`은 **가린 번호만** 받는다. 앞 여섯 자리와 뒤 네 자리까지만 보이고, 그 사이는 `*`(또는 `x` `X` `●` `•`) 네 개 이상이다. 붙임표와 빈칸은 세지 않는다. `1234-56**-****-7890`, `****-****-****-7890`은 되고 `1234-5678-****-7890`은 안 된다. 번호를 모르면 `null`이거나 뺀다. 빈 글도 안 된다.
 - 가린 모양이 아니면 `INVALID_REQUEST`(`errors[0].field`가 `maskedPan`)이고 어디에도 남기지 않는다. 결제는 그대로이므로 가려서 같은 `Idempotency-Key`로 다시 보내면 된다.
-- `reportPaymentResult`의 `terminalId`는 결제를 시작한 단말기와 같아야 한다. `startPayment`에 `terminalId`를 안 적었으면 그 기기에 등록된 단말기이고, 등록된 것도 없으면 처음 보고한 단말기다. 다른 단말기의 결과에는 200으로 답하지만 결제는 그대로다. 그것이 승인이면 매니저가 볼 충돌로 적는다. 계약에 단말기가 다르다는 종류가 없어 `AMOUNT_MISMATCH`로 적고, 이미 끝난 결제면 `LATE_APPROVAL`로 적는다.
+- `reportPaymentResult`의 `terminalId`는 결제를 시작한 단말기와 같아야 한다. `startPayment`에 `terminalId`를 안 적었으면 그 기기에 등록된 단말기이고, 등록된 것도 없으면 처음 보고한 단말기다. 다른 단말기의 결과에는 200으로 답하지만 결제는 그대로다. 그것이 승인이면 매니저가 볼 충돌로 적는다. 종류는 `DUPLICATE_TX`, `LATE_APPROVAL`, `TERMINAL_MISMATCH`, `AMOUNT_MISMATCH` 순서로 보고 먼저 맞는 것이다. 충돌의 `terminalId`는 승인한 단말기다.
+- `refreshTokens`의 답을 못 받았으면 같은 `refreshToken`으로 다시 보낸다. 처음 쓴 지 60초 안이고 새로 준 것을 아직 쓰지 않았으면 한 번 더 주고, 먼저 준 것은 버린다. 그 밖에 이미 쓴 것을 다시 보내면 그 로그인을 모두 끊는다.
 - 손님이 한 말은 세션이 끝나면(말로 주문의 답), 도움이 끝나면(`askedText`) 상태와 이벤트에서 지운다. 같은 요청의 기억에 남은 답에서도 지우므로, 그 뒤에 같은 `Idempotency-Key`로 다시 보내면 글만 비고 나머지는 같은 답이 온다. 도움에 관한 답은 처음부터 말을 빼고 기억한다. 도움이 끝나기 전이면 손님이 떠났어도 직원 화면에는 보인다.
 
 ## 8. 파일로 있는 읽기 주소

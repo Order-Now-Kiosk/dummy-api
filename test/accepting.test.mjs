@@ -80,12 +80,12 @@ test('다음에 여는 때: 자정을 넘는 영업시간, 없는 요일, 이어
  /* 쉬는 날 저녁에 열지 않았으므로 다음 날 새벽에도 열려 있지 않다 */
  await look('2027-01-09','01:00',no('OUT_OF_HOURS',utc('2027-01-09','18:00')));
  /* 하루에 두 번 열고, 쉬는 날이 이어진다 */
- await c.jump('2027-01-10','12:00');await c.set({hours:every(['08:00','11:00'],['17:00','24:00']),closedDates:['2027-01-12','2027-01-13']});
+ await c.jump('2027-01-10','12:00');await c.set({hours:every(['08:00','11:00'],['17:00','00:00']),closedDates:['2027-01-12','2027-01-13']});
  await look('2027-01-10','12:00',no('OUT_OF_HOURS',utc('2027-01-10','17:00')));await look('2027-01-11','23:59',OPEN);await look('2027-01-12','00:00',no('CLOSED_DATE',utc('2027-01-14','08:00')));
  await c.set({hours:{}});await look('2027-01-13','00:00',no('CLOSED_DATE'));await look('2027-01-14','09:00',no('OUT_OF_HOURS'));
  /* 월요일만 여는데 월요일이 60번 모두 쉬는 날 */
  const mondays=Array.from({length:60},(_,i)=>new Date(Date.parse('2027-01-18')+i*7*864e5).toISOString().slice(0,10));await c.set({hours:{mon:[['08:00','22:00']]},closedDates:mondays});await look('2027-01-15','09:00',no('OUT_OF_HOURS',utc('2028-03-13','08:00')));
- for(const bad of [{hours:{mon:[['8시','22:00']]}},{hours:{월:[['08:00','22:00']]}},{closedDates:['2027-02-30']}])await assert.rejects(c.set(bad),/INVALID_REQUEST/);
+ for(const bad of [{hours:{mon:[['8시','22:00']]}},{hours:{mon:[['08:00','24:00']]}},{hours:{mon:[]}},{hours:{월:[['08:00','22:00']]}},{closedDates:['2027-02-30']}])await assert.rejects(c.set(bad),/INVALID_REQUEST/);
 });
 test('늘 여는 매장은 자정마다 알리지 않는다',async()=>{const c=await shop(),ear=await c.k.listen(`${S}/events`);assert.equal(c.w.db().stores.coffee.acceptingAt,null);await c.jump('2027-01-03','12:00');assert.deepEqual(heard(ear),[])});
 test('넘기는 방법을 정할 때 멈춘 키오스크는 세지 않는다',async()=>{
@@ -97,10 +97,10 @@ test('더미 조절: 문 닫기, 쉬는 날, 영업시간, 한 대 멈추기. �
  const c=await shop({start:at('2027-01-01','03:00'),kiosks:2}),{w,k}=c,ear=await k.listen(`${S}/events`),put=body=>w.dummy('PUT','stores/coffee',body);await c.says(OPEN);
  assert.deepEqual((await put({open:false})).accepting,no('STORE_PAUSED'));await c.says(no('STORE_PAUSED'));assert.equal((await put({open:true})).open,true);
  assert.deepEqual((await put({closedDates:['2027-01-01']})).accepting,no('CLOSED_DATE',utc('2027-01-02')));await c.says(no('CLOSED_DATE',utc('2027-01-02')));assert.equal((await put({closedDates:[]})).open,true);
- assert.deepEqual((await put({hours:every(['08:00','22:00'])})).accepting,no('OUT_OF_HOURS',utc('2027-01-01','08:00')));assert.deepEqual((await put({hours:null})).hours,every(['00:00','24:00']));await c.says(OPEN);
+ assert.deepEqual((await put({hours:every(['08:00','22:00'])})).accepting,no('OUT_OF_HOURS',utc('2027-01-01','08:00')));assert.deepEqual((await put({hours:null})).hours,every(['00:00','00:00']));await c.says(OPEN);
  assert.equal((await w.dummy('PUT','devices/'+k.id,{paused:true})).paused,true);await c.says(OPEN,{device:no('DEVICE_PAUSED')});assert.equal((await w.dummy('GET','state')).devices.find(d=>d.deviceId===k.id).paused,true);await w.dummy('PUT','devices/'+k.id,{paused:false});
  assert.deepEqual(heard(ear).map(a=>a.reason),['STORE_PAUSED',null,'CLOSED_DATE',null,'OUT_OF_HOURS',null,'DEVICE_PAUSED',null]);
- for(const bad of [{open:'아니'},{paused:true},{hours:{mon:'늘'}},{hours:{mon:[['25:00','26:00']]}},{closedDates:'오늘'}])assert.equal((await put(bad)).code,'INVALID_REQUEST',JSON.stringify(bad));
+ for(const bad of [{open:'아니'},{paused:true},{hours:{mon:'늘'}},{hours:{mon:[['25:00','26:00']]}},{hours:{mon:[['00:00','24:00']]}},{hours:{월:[['08:00','22:00']]}},{closedDates:'오늘'}])assert.equal((await put(bad)).code,'INVALID_REQUEST',JSON.stringify(bad));
  assert.equal((await w.dummy('PUT','devices/'+c.tablet.id,{paused:true})).code,'INVALID_REQUEST');assert.equal((await w.dummy('PUT','devices/dev_x',{paused:true})).code,'NOT_FOUND');
 });
 test('예전 판이 저장한 상태를 그대로 이어 쓴다',async()=>{
@@ -110,6 +110,8 @@ test('예전 판이 저장한 상태를 그대로 이어 쓴다',async()=>{
  /* 하던 주문을 이어서 끝낸다 */
  const a=await startCard(k,old.order);await report(k,old.order,a,'APPROVED');await w.pass(1200);assert.ok((await k.call('GET',`/v1/orders/${old.order.orderId}`)).ticket.number);
  const o=await w.owner(),devices=(await o.call('GET',`${S}/devices`)).devices;assert.deepEqual(devices.map(d=>[d.place,d.paused]),[[null,false],[null,false]]);assert.deepEqual((await o.call('GET',`${S}/settings`)).closedDates,[]);
+ /* 그때는 24:00 까지라고 적었다 */
+ assert.deepEqual((await o.call('GET','/v1/stores/burger/settings')).hours,every(['00:00','00:00']));
  assert.equal((await w.device('coffee',old.deviceCode)).device.place,null);await o.call('PATCH',`/v1/devices/${k.id}`,{paused:true});await o.call('PATCH',`/v1/devices/${k.id}`,{paused:false});
  /* 그때 정해 둔 영업시간(08:00~22:00)이 끝나는 때도 안다 */
  k.token=new Ctx({},old.db,w.now).sign({sub:k.id,kind:'DEVICE',storeId:'coffee',role:'KIOSK'},24*HOUR).accessToken;const late=await k.listen(`${S}/events`);await w.pass(at('2026-12-31','22:00')-w.now);

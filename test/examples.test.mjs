@@ -48,7 +48,7 @@ async function stage(){
 const WHO={acceptOrder:'tablet',moveOrder:'kim',claimHelp:'kim',completeHelp:'kim',confirmCash:'kim',setStock:'kim',createHandoff:'g',createHandoffCode:'g',releaseHandoff:'g',getHandoff:'g',resolvePayment:'park',resolveConflict:'park',refundOrder:'park',listUnresolved:'park',saveLayoutDraft:'park',publishLayout:'park',updateDevice:'park'};
 const EAR={'handoff.pending':'kiosk','handoff.changed':'kiosk','handoff.release_requested':'kiosk','refund.changed':'kiosk','layout.published':'kiosk','accepting.changed':'kiosk'};
 
-async function play(name,{setup=()=>{},before={},ask={},who={},headers={},differs={},skip={}}){
+async function play(name,{setup=()=>{},before={},ask={},who={},headers={},differs={}}){
  const story=scenarios.find(s=>s.name===name),z=await stage(),{contract}=z.w,done=[];assert.ok(story,name);await setup(z);
  const send=async(op,body,i)=>{
   const o=contract.ops.find(o=>o.id===op),me=z[who[i]||WHO[op]||'k'],real=z.real(body)??null,path=o.path.replace(/\{(\w+)\}/g,(_,n)=>n==='storeId'?'coffee':z.at[n]);
@@ -59,7 +59,7 @@ async function play(name,{setup=()=>{},before={},ask={},who={},headers={},differ
   if(step.request){z.last=await send(step.request,step.body,i);sent=step.request;assert.ok(z.last.status<400||story.steps[i+1]?.response===step.request,`${at}${step.request} → ${JSON.stringify(z.last.body)}`);z.note(z.last.body);done.push(i)}
   else if(step.response){
    if(ask[i])z.last=await ask[i](z);else if(sent!==step.response)z.last=await send(step.response,null,i);sent=null;
-   if(skip[i]){skip[i](z.last.body);continue}assert.equal(z.last.status,step.status,`${at}${step.response} → ${JSON.stringify(z.last.body)}`);z.same(step.body,z.last.body,`${i}`,differs);z.note(z.last.body);done.push(i)}
+   assert.equal(z.last.status,step.status,`${at}${step.response} → ${JSON.stringify(z.last.body)}`);z.same(step.body,z.last.body,`${i}`,differs);z.note(z.last.body);done.push(i)}
   else if(step.event){
    const heard=z.ears[EAR[step.event]||'staff'].of(step.event),e=heard.find(e=>e.revision===step.body.revision&&!e.used&&!Object.entries(step.body.data).some(([k,v])=>['status','customerLeft'].includes(k)&&e.data[k]!==v));assert.ok(e,`${at}${step.event} 이 오지 않았다. 온 것: ${JSON.stringify(heard)}`);
    e.used=true;const {used,...plain}=e;z.same(step.body,plain,`${i}`,differs);done.push(i)}
@@ -74,10 +74,10 @@ const STORIES={
    '7.fulfillment':'예시는 빈 장바구니에서 null 이지만 먹고 가기·포장은 손님이 고른 것이라 되돌리기로 지우지 않는다'}},
  '말로 물었을 때 되묻기와 답하기':{
    setup:async z=>{const s=await z.session({revision:7});z.say=(text,n=42)=>z.k.raw('POST','/v1/voice/resolve',{sessionId:s.sessionId,cartId:s.cartId,expectedRevision:7,utteranceId:z.again('utt',n,z.w.id('utt')),screen:'MENU',catalogVersion:18,focus:null,pending:null,lastChange:null,text,ops:null,stt:null,nlu:null})},
-   ask:{0:z=>z.say('아메리카노 하나'),3:z=>z.say('아메리카노 얼마예요'),4:z=>z.say('땅콩 들어가요?'),5:z=>z.say('어… 그거'),
-    6:async z=>{z.w.edit(db=>{const c=db.carts[z.at.cartId];c.lines=[{lineId:z.real(z.id('lin',7)),...AME,quantity:2,unitPriceWon:4000}]});return z.say('하나는 얼음 빼 주고 화장실은 어디예요?',44)},
-    8:async z=>{await z.w.dummy('POST','fail',{operationId:'resolveVoice',code:'VOICE_TIMEOUT'});return z.say('아메리카노 하나')}},
-   skip:{4:b=>assert.deepEqual([b.next,b.staffSuggested,b.speak],['TELL',true,'재료는 직원이 정확히 알려 드릴게요. 불러 드릴까요?'],'예시는 STAFF 지만 voice.mjs 의 decide 는 TELL 과 staffSuggested 를 낸다')},differs:{'0.options[0].note':'메뉴판에 “얼음이 들어가요”가 적혀 있다','0.options[1].note':'메뉴판에 “머그잔 또는 종이컵”이 적혀 있다'}},
+   ask:{0:z=>z.say('아메리카노 하나'),3:z=>z.say('아메리카노 얼마예요'),4:z=>z.say('땅콩 들어가요?'),5:z=>z.say('직원 좀 불러 주세요'),6:z=>z.say('어… 그거'),
+    7:async z=>{z.w.edit(db=>{const c=db.carts[z.at.cartId];c.lines=[{lineId:z.real(z.id('lin',7)),...AME,quantity:2,unitPriceWon:4000}]});return z.say('하나는 얼음 빼 주고 화장실은 어디예요?',44)},
+    9:async z=>{await z.w.dummy('POST','fail',{operationId:'resolveVoice',code:'VOICE_TIMEOUT'});return z.say('아메리카노 하나')}},
+   differs:{'0.options[0].note':'메뉴판에 “얼음이 들어가요”가 적혀 있다','0.options[1].note':'메뉴판에 “머그잔 또는 종이컵”이 적혀 있다'}},
  '휴대폰에서 고르고 키오스크에서 카드 내기':{
    setup:async z=>{await z.session({who:z.g,n:0,revision:8,lines:[AME]});z.at.first=z.at.cartId},
    before:{4:async z=>{const s=await z.k.call('POST','/v1/sessions',{storeId:'coffee',channel:'KIOSK'});z.bind(z.id('ses',1),s.sessionId)}},

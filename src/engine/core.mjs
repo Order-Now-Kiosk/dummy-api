@@ -27,9 +27,11 @@ export function emptyDb(seeds,now){
  return db;
 }
 
+/** 예전 판은 24:00 과 빈 요일도 받았다. 지금 계약에서는 다음 날 00:00 과 없는 요일이다 */
+const tidy=hours=>Object.fromEntries(Object.entries(hours).filter(([,list])=>list.length).map(([day,list])=>[day,list.map(([from,to])=>[from,to==='24:00'?'00:00':to])]));
 /** 예전 판이 저장한 상태에 없는 칸을 채우고, 이제 남기지 않는 손님의 말을 지운다. 쓰던 브라우저를 처음으로 되돌리지 않아도 된다 */
 export function upgrade(db,now){
- for(const s of Object.values(db.stores)){s.settings.closedDates??=[];if(s.acceptingAt===undefined)s.acceptingAt=nextChange(s.settings,now)}
+ for(const s of Object.values(db.stores)){s.settings.closedDates??=[];s.settings.hours=tidy(s.settings.hours);if(s.acceptingAt===undefined)s.acceptingAt=nextChange(s.settings,now)}
  for(const r of Object.values(db.receipts))if(r.body?.helpId)r.body.askedText=null;
  for(const d of Object.values(db.devices)){d.place??=null;d.paused??=false}
  return db;

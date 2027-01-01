@@ -55,13 +55,18 @@ test('시작한 단말기가 아닌 곳에서 온 결과로는 결제가 되지�
   /* 다른 단말기의 중간 보고, 거절, 없음은 이 시도의 일이 아니다. 단말기를 바꿔 놓지도 않는다 */
   for(const result of ['CARD_READ','DECLINED','NO_RESULT','NOT_FOUND','TIMEOUT']){const r=await p.send(result,'t9');assert.deepEqual([r.status,r.terminalId],['AWAITING_CARD',own],result)}
   for(let i=0;i<2;i++)assert.deepEqual(Object.values(await p.send('APPROVED','t9',{terminalTxId:'X-'+own})).slice(3,6),['AWAITING_CARD',4000,own]);
-  assert.deepEqual(open().slice(before),[['AMOUNT_MISMATCH','t9','X-'+own,'OPEN']]);assert.equal((await k.call('GET','/v1/orders/'+p.order.orderId)).status,'PAYMENT_PENDING');
+  assert.deepEqual(open().slice(before),[['TERMINAL_MISMATCH','t9','X-'+own,'OPEN']]);assert.equal((await k.call('GET','/v1/orders/'+p.order.orderId)).status,'PAYMENT_PENDING');
   /* 카드를 읽은 뒤와 결과를 모를 때 물어본 답도 같다. 제 단말기의 승인은 된다 */
   assert.equal((await p.send('CARD_READ',own)).status,'PROCESSING');assert.equal((await p.send('APPROVED','t9',{terminalTxId:'Y-'+own})).status,'PROCESSING');
   await w.pass(30e3);assert.equal((await p.send('APPROVED','t9',{terminalTxId:'Z-'+own})).status,'UNKNOWN');assert.equal(open().length,before+3);
   const done=await p.send('APPROVED',own,{terminalTxId:'OK-'+own});assert.deepEqual([done.status,done.terminalId],['SUCCEEDED',own]);
   /* 거래번호는 단말기마다 매긴다. 끝난 뒤 다른 단말기에서 같은 번호로 온 것은 다른 승인이다 */
   await p.send('APPROVED',own,{terminalTxId:'OK-'+own});assert.equal(open().length,before+3);await p.send('APPROVED','t9',{terminalTxId:'OK-'+own});assert.deepEqual(open().at(-1),['LATE_APPROVAL','t9','OK-'+own,'OPEN'])}
+});
+test('단말기도 금액도 다른 승인은 단말기가 다른 것으로, 이미 쓴 거래번호면 그것으로 적는다. 매니저는 승인한 단말기를 본다',async()=>{
+ const w=world(),k=await w.device(),used='TX-'+(await payOne(k)).attempt.attemptId,{order}=await orderOne(k),a=await startCard(k,order),send=more=>report(k,order,a,'APPROVED',more);
+ for(const more of [{terminalId:'t9',amountWon:400,terminalTxId:'A'},{amountWon:400,terminalTxId:'B'},{amountWon:400,terminalTxId:used}]){const r=await send(more);assert.deepEqual([r.status,r.body.status],[200,'AWAITING_CARD'])}
+ const {conflicts}=await (await w.staff('박점장')).call('GET',`${S}/payments/unresolved`);assert.deepEqual(conflicts.map(c=>[c.kind,c.terminalId,c.terminalTxId,c.amountWon]).sort(),[['AMOUNT_MISMATCH',a.terminalId,'B',400],['DUPLICATE_TX',a.terminalId,used,400],['TERMINAL_MISMATCH','t9','A',400]]);
 });
 test('단말기를 적지 않은 기기는 처음 보고한 단말기로 본다',async()=>{
  const w=world(),{code}=await (await w.owner()).call('POST',`${S}/device-codes`,{kind:'KIOSK',label:'새 키오스크'}),k=await w.device('coffee',code),{order}=await orderOne(k),a=await startCard(k,order);assert.equal(a.terminalId,null);
@@ -86,12 +91,31 @@ test('시간이 지나면: 세션 30분, 토큰 15분, 넘기기 60초, 끊긴 �
  await w.pass(12*MIN);assert.equal(seen.at(-1).closed,4401);await k.fails('UNAUTHENTICATED','GET',`${S}/catalog`);await k.login();
  const idle=await start(k),old=await k.add(idle,[AME]);await w.pass(14*MIN);await k.login();await w.pass(14*MIN);await k.login();await w.pass(2*MIN);assert.equal((await k.change(old,{op:'CLEAR'})).body.code,'SESSION_EXPIRED');
 });
+test('로그인을 새로 받은 답이 끊겼으면 60초 안에는 같은 것으로 한 번 더 받는다. 그 밖에 다시 쓰면 모두 끊는다',async()=>{
+ const w=world(),renew=(m,refreshToken)=>m.raw('POST','/v1/auth/refresh',{refreshToken}),ok=async(m,t)=>{const r=await renew(m,t);assert.equal(r.status,200);return r.body},no=async(m,t)=>assert.equal((await renew(m,t)).body.code,'UNAUTHENTICATED'),me=async(m,token)=>{m.token=token;return (await m.raw('GET','/v1/me')).status};
+ /* 답을 두 번 놓쳤다. 먼저 준 것은 버리고 마지막에 받은 것만 쓴다. 버린 것이 와도 로그인은 그대로다 */
+ const a=await w.member('01011110000'),first=await ok(a,a.refreshToken);await w.pass(30e3);const second=await ok(a,a.refreshToken);await w.pass(30e3);const third=await ok(a,a.refreshToken);
+ await no(a,first.refreshToken);await no(a,second.refreshToken);assert.equal(await me(a,third.accessToken),200);const next=await ok(a,third.refreshToken);
+ /* 새것을 이미 썼는데 앞의 것이 또 왔다 */
+ await no(a,a.refreshToken);await no(a,next.refreshToken);assert.equal(await me(a,next.accessToken),401);
+ /* 60초는 처음 쓴 때부터 센다 */
+ const b=await w.member('01022220000');await ok(b,b.refreshToken);await w.pass(40e3);const late=await ok(b,b.refreshToken);await w.pass(21e3);await no(b,b.refreshToken);await no(b,late.refreshToken);assert.equal(await me(b,late.accessToken),401);
+ /* 쓴 때를 적지 않던 예전 판의 기록은 봐주지 않는다 */
+ const c=await w.member('01033330000');await ok(c,c.refreshToken);w.edit(db=>{const r=db.refresh[c.refreshToken];delete r.usedAt;delete r.next});await no(c,c.refreshToken);
+});
 test('버전이 어긋나면 지금 버전을 알려 준다. 되돌리기는 그 사이 바뀌지 않은 것만 한다',async()=>{
  const w=world(),k=await w.device(),s=await start(k),one=await k.add(s,[AME]);
  assert.equal((await k.change({...one,revision:1},{op:'CLEAR'})).body.currentRevision,2);assert.equal((await place(k,s,{...one,revision:1})).body.code,'CART_CHANGED');assert.equal((await place(k,s,{...one,totalWon:3000})).body.code,'QUOTE_CHANGED');
  const two=await k.add(one,[AME]),back=(await k.change(two,{op:'UNDO',undoOf:two.lastChange.actionId})).body;assert.equal(back.lines[0].quantity,1);
  const gone=(await k.change(back,{op:'REMOVE',lineId:back.lines[0].lineId})).body;assert.equal((await k.change(gone,{op:'UNDO',undoOf:one.lastChange.actionId})).body.code,'UNDO_CONFLICT');
  assert.equal((await k.change(gone,{op:'ADD',lines:[{...AME,quantity:20},AME]})).body.code,'QUANTITY_LIMIT');assert.equal((await k.call('GET',`/v1/carts/${s.cartId}`)).itemCount,0);
+});
+test('개수를 넘으면 그 메뉴의 수로 말한다',async()=>{
+ const w=world();w.contract.seeds.coffee.items.find(i=>i.itemId==='ame').maxQuantity=3;const k=await w.device(),s=await start(k),says=r=>[r.body.code,r.body.message],THREE=['QUANTITY_LIMIT','한 번에 3개까지 담을 수 있어요.'];
+ assert.deepEqual(says(await k.change({cartId:s.cartId,revision:1},{op:'ADD',lines:[{...AME,quantity:4}]})),THREE);const cart=await k.add(s,[{...AME,quantity:3}]),actionId=w.id('act'),more=()=>k.raw('POST',`/v1/carts/${s.cartId}/commands`,{op:'ADD',actionId,expectedRevision:cart.revision,source:'TOUCH',lines:[AME]},{key:actionId});
+ /* 같은 요청을 다시 보내도 같은 말이다 */
+ for(let i=0;i<2;i++)assert.deepEqual(says(await more()),THREE);
+ await w.dummy('POST','fail',{operationId:'changeCart',code:'QUANTITY_LIMIT'});assert.equal((await k.change(cart,{op:'CLEAR'})).body.message,'한 번에 20개까지 담을 수 있어요.');
 });
 test('품절: 담을 때, 주문할 때, 결제할 때 막고 다음 영업일에 풀린다',async()=>{
  const w=world(),k=await w.device(),off=(key,soldOut=true)=>w.dummy('PUT','stock/coffee/'+key,{soldOut}),{order}=await orderOne(k);

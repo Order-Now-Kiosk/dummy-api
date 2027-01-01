@@ -8,7 +8,7 @@ import {labels} from './cart.mjs';
 import {orderView,liveAttempt} from './orders.mjs';
 import {phoneHash} from './devices.mjs';
 
-const DAY=864e5,TOKEN_MS=15*60e3,CARD_MS=3000;
+const DAY=864e5,TOKEN_MS=15*60e3,REUSE_MS=60e3,CARD_MS=3000;
 const staffOf=(x,u)=>Object.values(x.db.staff).filter(s=>s.userId===u.userId&&s.active);
 
 function login(x,kind,id,family=newCode()){
@@ -56,9 +56,12 @@ export const appHandlers={
  },
  refreshTokens(x,{body}){
   const r=x.db.refresh[body.refreshToken];if(!r||r.expiresAt<=x.now)fail('UNAUTHENTICATED');
-  if(r.used){for(const [k,o] of Object.entries(x.db.refresh))if(o.family===r.family)delete x.db.refresh[k];if(r.kind==='MEMBER'&&x.db.users[r.id])x.db.users[r.id].epoch++;fail('UNAUTHENTICATED',{},true)}
+  /* 답이 오다가 끊겼을 수 있다. 쓴 지 60초 안이고 그때 준 것을 아직 쓰지 않았으면 한 번 더 준다 */
+  const again=r.used&&x.now-(r.usedAt??0)<=REUSE_MS&&x.db.refresh[r.next]?.used===false;
+  if(r.used&&!again){for(const [k,o] of Object.entries(x.db.refresh))if(o.family===r.family)delete x.db.refresh[k];if(r.kind==='MEMBER'&&x.db.users[r.id])x.db.users[r.id].epoch++;fail('UNAUTHENTICATED',{},true)}
   const alive=r.kind==='MEMBER'?x.db.users[r.id]:x.db.guests[r.id]&&!x.db.guests[r.id].userId;if(!alive)fail('UNAUTHENTICATED');
-  r.used=true;return [200,login(x,r.kind,r.id,r.family)];
+  if(again)delete x.db.refresh[r.next];else Object.assign(r,{used:true,usedAt:x.now});
+  const tokens=login(x,r.kind,r.id,r.family);r.next=tokens.refreshToken;return [200,tokens];
  },
  getMe(x){return [200,meView(x,person(x))]},
  updateMe(x,{body}){const p=person(x);p.screenLevel=body.screenLevel;return [200,meView(x,p)]},

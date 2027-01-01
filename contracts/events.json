@@ -46,7 +46,9 @@
       "받는 쪽은 마지막 seq 를 저장한다. 끊기면 1·2·5·10초, 이후 10초마다 다시 붙는다.",
       "25초마다 \"ping\"을 보내고 \"pong\"을 받는다. Durable Object 의 자동 응답(setWebSocketAutoResponse)을 쓴다.",
       "직원 화면은 order.paid 를 저장한 뒤 POST /v1/orders/{orderId}/acceptance 로 답한다. 이 답이 있어야 번호가 나온다.",
-      "번호판은 10초 넘게 끊기면 GET /v1/stores/{storeId}/board 를 5초마다 읽는다."
+      "번호판은 10초 넘게 끊기면 GET /v1/stores/{storeId}/board 를 5초마다 읽는다.",
+      "snapshot 에는 주문을 받는지(accepting)가 없다. 키오스크는 다시 이어지면 바로 reportHealth 를 보내고 그 답의 accepting 으로 첫 화면을 정한다.",
+      "할 일이 생기는 이벤트(refund.changed 등)는 할 일을 기기에 먼저 적고 나서 마지막 seq 를 저장한다. 거꾸로 하면 그 사이에 꺼졌을 때 할 일을 잃는다."
     ]
   },
   "realtime": [

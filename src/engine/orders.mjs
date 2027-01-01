@@ -31,7 +31,7 @@ function nextInquiry(x,a){
 }
 export const attemptView=(x,a)=>({attemptId:a.attemptId,orderId:a.orderId,method:a.method,status:a.status,amountWon:a.amountWon,terminalId:a.terminalId,approvalNo:a.approvalNo,cardName:a.cardName,maskedPan:a.maskedPan,declineCode:a.declineCode,createdAt:iso(a.createdAt),finishedAt:iso(a.finishedAt),nextInquiryAt:nextInquiry(x,a)});
 export const refundView=r=>({refundId:r.refundId,orderId:r.orderId,attemptId:r.attemptId,amountWon:r.amountWon,status:r.status,reason:r.reason,createdAt:iso(r.createdAt),finishedAt:iso(r.finishedAt)});
-const conflictView=c=>({conflictId:c.conflictId,orderId:c.orderId,attemptId:c.attemptId,kind:c.kind,amountWon:c.amountWon,terminalTxId:c.terminalTxId,approvalNo:c.approvalNo,deviceLabel:c.deviceLabel,status:c.status,receivedAt:iso(c.receivedAt)});
+const conflictView=c=>({conflictId:c.conflictId,orderId:c.orderId,attemptId:c.attemptId,kind:c.kind,amountWon:c.amountWon,terminalId:c.terminalId,terminalTxId:c.terminalTxId,approvalNo:c.approvalNo,deviceLabel:c.deviceLabel,status:c.status,receivedAt:iso(c.receivedAt)});
 export function orderView(x,o){
  const a=paidAttempt(x,o)||attemptsOf(x,o).at(-1),r=refundsOf(x,o).filter(r=>!r.conflictId||o.status==='CANCELLED').at(-1);
  return {orderId:o.orderId,storeId:o.storeId,storeLabel:x.storeLabel(o.storeId),channel:o.channel,fulfillment:o.fulfillment,status:o.status,revision:o.revision,lines:o.lines,totalWon:o.totalWon,payment:a?attemptView(x,a):null,refund:r?refundView(r):null,ticket:o.ticket,recallCount:o.recallCount,deviceLabel:o.deviceLabel,createdAt:iso(o.createdAt),paidAt:iso(o.paidAt),acceptedAt:iso(o.acceptedAt),readyAt:iso(o.readyAt)};
@@ -208,8 +208,7 @@ export const orderHandlers={
   if(result==='APPROVED'){
    if(a.status==='SUCCEEDED'&&ours&&a.terminalTxId===terminalTxId)return [200,attemptView(x,a)];
    const twice=terminalTxId&&Object.values(x.db.attempts).some(b=>b!==a&&b.storeId===a.storeId&&b.terminalId===terminalId&&b.terminalTxId===terminalTxId);
-   /* 단말기가 다른 것을 이르는 종류는 계약에 없다. 열린 시도와 맞지 않는 승인이라는 뜻이 가장 가까운 것으로 적는다 */
-   const kind=twice?'DUPLICATE_TX':!live?'LATE_APPROVAL':!fits?'AMOUNT_MISMATCH':null;
+   const kind=twice?'DUPLICATE_TX':!live?'LATE_APPROVAL':!ours?'TERMINAL_MISMATCH':!fits?'AMOUNT_MISMATCH':null;
    if(kind){
     /* 저절로 고치지 않는다. 적어 두고 매니저가 정한다 */
     if(!Object.values(x.db.conflicts).some(c=>c.attemptId===a.attemptId&&c.terminalId===terminalId&&c.terminalTxId===terminalTxId)){const c={conflictId:x.id('cfl'),storeId:o.storeId,orderId:o.orderId,attemptId:a.attemptId,kind,amountWon,...paid,deviceLabel:x.who.device.label,status:'OPEN',receivedAt:x.now};x.db.conflicts[c.conflictId]=c}

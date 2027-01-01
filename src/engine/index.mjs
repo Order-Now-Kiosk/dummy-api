@@ -77,7 +77,8 @@ export function createEngine({contract,store=memoryStore(),now=Date.now,base='',
   try{const [status,out]=handlers[op.id](x,{params,query,body,headers}),r=[status,clone(out)];remember({status,body:withoutWords(r[1]),headers:x.headers});return r}
   catch(e){if(e instanceof ApiError&&errors[e.code].http<500)e.remember=()=>remember({code:e.code,extra:e.extra});throw e}
  }
- const errorBody=(code,extra)=>({code,message:errors[code].screen,requestId:'req_'+newCode().slice(0,10),...extra});
+ /* 개수를 말하는 문구에는 그 메뉴의 수를 넣는다. 메뉴를 모르면 계약이 정한 가장 큰 수다 */
+ const errorBody=(code,{maxQuantity=20,...extra})=>({code,message:errors[code].screen.replace('{maxQuantity}',maxQuantity),requestId:'req_'+newCode().slice(0,10),...extra});
  const respond=(status,headers,body)=>({status,headers:{...(body===undefined?{}:{'content-type':'application/json; charset=utf-8'}),'cache-control':'no-store',...headers},body:body===undefined?null:body});
 
  async function handle({method,path,headers={},body=null}){
