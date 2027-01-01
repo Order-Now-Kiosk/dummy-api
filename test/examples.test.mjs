@@ -45,7 +45,7 @@ async function stage(){
  return z;
 }
 /* 누가 부르는 요청인지 */
-const WHO={acceptOrder:'tablet',moveOrder:'kim',claimHelp:'kim',completeHelp:'kim',confirmCash:'kim',setStock:'kim',createHandoff:'g',createHandoffCode:'g',releaseHandoff:'g',getHandoff:'g',resolvePayment:'park',resolveConflict:'park',refundOrder:'park',listUnresolved:'park',saveLayoutDraft:'park',publishLayout:'park',updateDevice:'park'};
+const WHO={acceptOrder:'tablet',moveOrder:'kim',recallOrder:'kim',pickUpOrder:'g',claimHelp:'kim',completeHelp:'kim',confirmCash:'kim',setStock:'kim',createHandoff:'g',createHandoffCode:'g',releaseHandoff:'g',getHandoff:'g',resolvePayment:'park',resolveConflict:'park',refundOrder:'park',listUnresolved:'park',saveLayoutDraft:'park',publishLayout:'park',updateDevice:'park'};
 const EAR={'handoff.pending':'kiosk','handoff.changed':'kiosk','handoff.release_requested':'kiosk','refund.changed':'kiosk','layout.published':'kiosk','accepting.changed':'kiosk'};
 
 async function play(name,{setup=()=>{},before={},ask={},who={},headers={},differs={}}){
@@ -112,10 +112,15 @@ const STORIES={
    const o=await z.order(await z.session({lines:[AME]}));await z.pay(o,1,'CARD_READ','APPROVED');const at=`/v1/orders/${o.orderId}`;await z.tablet.call('POST',`${at}/acceptance`,{revision:3});await z.kim.call('POST',`${at}/transitions`,{to:'READY',expectedRevision:4});await z.kim.call('POST',`${at}/recalls`,{expectedRevision:5})}},
  '매장 배치 내보내기':{setup:z=>z.w.edit(db=>{const s=db.stores.coffee;s.layoutDraft={draftRevision:6,baseLayoutVersion:12,layout:z.w.contract.seeds.coffee.layout,updatedAt:z.w.now,updatedByName:null}}),headers:{0:()=>({'if-match':'6'})},ask:{5:z=>z.park.raw('POST',`${S}/layouts/publish`,{draftRevision:7,expectedLayoutVersion:12,catalogVersion:18})}},
  '키오스크 한 대만 멈추기':{setup:z=>z.beat('READY','ERROR'),ask:{4:z=>z.k.raw('POST','/v1/sessions',{storeId:'coffee',channel:'KIOSK'})},before:{5:z=>z.beat('READY')}},
+ '앱에서 수령했어요 누르기':{setup:async z=>{
+   await z.w.member('01012345678',z.g);const reg=await z.g.call('POST','/v1/me/payment-methods');await z.w.pass(3000);const {paymentMethodId}=await z.g.call('GET',`/v1/me/payment-methods/registrations/${reg.registrationId}`);z.w.edit(db=>{db.cards[paymentMethodId].last4='8615'});
+   const s=await z.session({who:z.g,lines:[AME]}),o=await z.g.call('POST','/v1/orders',{sessionId:s.sessionId,cartId:s.cartId,expectedRevision:s.cartRevision,expectedTotalWon:4000,fulfillment:'TAKEOUT'}),at=`/v1/orders/${o.orderId}`;z.bind(z.id('ord',9),o.orderId);z.at.orderId=o.orderId;
+   const a=await z.g.call('POST',`${at}/payments`,{method:'APP_CARD',expectedAmountWon:4000,paymentMethodId});z.bind(z.id('att',1),a.attemptId);await z.w.pass(1500);await z.tablet.call('POST',`${at}/acceptance`,{revision:3})},
+   differs:{'approvalNo':'체험 카드의 승인번호는 더미가 짓는다'}},
 };
 const place=(z,s)=>z.k.raw('POST','/v1/orders',{sessionId:s.sessionId,cartId:s.cartId,expectedRevision:s.cartRevision,expectedTotalWon:s.cart.totalWon,fulfillment:'TAKEOUT'}),startRaw=(z,o)=>z.k.raw('POST',`/v1/orders/${o.orderId}/payments`,{method:'TERMINAL_CARD',expectedAmountWon:o.totalWon});
 
-test('이야기 16개가 모두 여기 있다',()=>assert.deepEqual(Object.keys(STORIES).sort(),scenarios.map(s=>s.name).sort()));
+test('이야기 17개가 모두 여기 있다',()=>assert.deepEqual(Object.keys(STORIES).sort(),scenarios.map(s=>s.name).sort()));
 for(const s of scenarios)test('이야기: '+s.name,async t=>tell(t,await play(s.name,STORIES[s.name])));
 
 test('이야기의 본문이 모두 계약의 모양이다',()=>{

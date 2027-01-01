@@ -143,6 +143,21 @@ test('자동 직원을 끄면 멈추고, 한 단계씩 넘길 수 있다. 접수
  for(const want of ['ACCEPTED','READY','PICKED_UP'])assert.equal((await w.dummy('POST',`orders/${order.orderId}/advance`)).status,want);assert.equal((await w.dummy('POST',`orders/${order.orderId}/advance`)).code,'ORDER_STATE');
 });
 
+test('수령했어요: 나온 내 주문만, 다시 부른 뒤에도 되고, 직원이 먼저 눌렀어도 같은 답이다',async()=>{
+ const w=world(),t=await w.extra('STAFF_TABLET'),board=await w.extra('DISPLAY','coffee','번호판'),kim=await w.staff('김직원',t),g=await w.member(),seen=await t.listen(`${S}/events`),shown=await board.listen(`${S}/events`);await w.dummy('PUT','control',{autopilot:false});
+ await g.call('POST','/v1/me/payment-methods');await w.pass(3000);const {paymentMethods:[{paymentMethodId}]}=await g.call('GET','/v1/me/payment-methods');
+ const make=async()=>{const {order}=await orderOne(g,{channel:'APP'});await g.call('POST',`/v1/orders/${order.orderId}/payments`,{method:'APP_CARD',expectedAmountWon:4000,paymentMethodId});await w.pass(1500);return order.orderId};
+ const id=await make(),at=`/v1/orders/${id}`,next=()=>w.dummy('POST',`orders/${id}/advance`),pick=()=>['POST',at+'/pickup'];
+ await g.fails('ORDER_STATE',...pick());await next();await g.fails('ORDER_STATE',...pick());await next();
+ await (await w.guest()).fails('NOT_FOUND',...pick());await (await w.device()).fails('FORBIDDEN',...pick());await kim.fails('FORBIDDEN',...pick());
+ const before=await g.call('GET',at);await kim.call('POST',at+'/recalls',{expectedRevision:before.revision});
+ const done=await g.call(...pick());assert.deepEqual([done.status,done.revision,done.ticket.number],['PICKED_UP',before.revision+2,before.ticket.number]);
+ for(const e of [seen,shown])assert.deepEqual(e.of('order.picked_up').map(e=>e.data),[{orderId:id,number:before.ticket.number}]);
+ const b=await board.call('GET',`${S}/board`);assert.ok(![...b.ready.map(r=>r.number),...b.preparing,...b.waiting].includes(before.ticket.number));assert.ok(!(await g.call('GET','/v1/me/orders?active=true')).orders.length);
+ assert.equal((await g.call(...pick())).revision,done.revision);assert.equal(seen.of('order.picked_up').length,1);
+ const two=await make();for(let n=0;n<3;n++)await w.dummy('POST',`orders/${two}/advance`);assert.equal((await g.call('POST',`/v1/orders/${two}/pickup`)).status,'PICKED_UP');
+});
+
 test('소켓: 놓친 것부터 이어 받고, 남의 것은 오지 않는다',async()=>{
  const w=world(),k=await w.device(),k2=await w.device(),one=await k.listen(`${S}/events`),two=await k2.listen(`${S}/events`),g=await w.guest(),app=await g.listen('/v1/me/events?storeId=coffee');
  assert.equal(one[0].type,'snapshot');const {order}=await payOne(k);await w.pass(1200);const last=one.at(-1);assert.equal(last.type,'order.accepted');assert.equal(two.of('order.accepted').length,0);assert.equal(app.length,0);

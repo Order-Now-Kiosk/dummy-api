@@ -128,7 +128,8 @@ const audience=o=>[kioskOf(o),'staff','display',ownerOf(o)];
 const acceptedEvent=(x,o)=>x.emit(o.storeId,'order.accepted',o.orderId,o.revision,audience(o),{orderId:o.orderId,number:o.ticket.number,fulfillment:o.fulfillment});
 export function accept(x,o){x.move('order',o,'staff_tablet.acked','ACCEPTED');o.acceptedAt=x.now;o.ticket={number:nextNumber(x,o),counter:o.bringTo||null};acceptedEvent(x,o)}
 export function ready(x,o,counter){x.move('order',o,'staff.ready','READY');o.readyAt=x.now;o.ticket.counter=counter??o.bringTo??x.store(o.storeId).settings.pickupLabel;x.emit(o.storeId,'order.ready',o.orderId,o.revision,audience(o),{orderId:o.orderId,number:o.ticket.number,counter:o.ticket.counter})}
-export function pickedUp(x,o){x.move('order',o,'staff.picked_up','PICKED_UP');o.pickedUpAt=x.now;x.emit(o.storeId,'order.picked_up',o.orderId,o.revision,['staff','display',ownerOf(o)],{orderId:o.orderId,number:o.ticket.number})}
+/** 직원이 건넸거나([event] staff.picked_up) 손님이 받았다고 눌렀다(customer.picked_up) */
+export function pickedUp(x,o,event='staff.picked_up'){x.move('order',o,event,'PICKED_UP');o.pickedUpAt=x.now;x.emit(o.storeId,'order.picked_up',o.orderId,o.revision,['staff','display',ownerOf(o)],{orderId:o.orderId,number:o.ticket.number})}
 export function board(x,storeId){
  const mine=Object.values(x.db.orders).filter(o=>o.storeId===storeId&&o.ticket),late=o=>x.now-o.readyAt>=600e3,on=mine.filter(o=>o.status==='READY').sort((a,b)=>a.readyAt-b.readyAt);
  return {preparing:mine.filter(o=>o.status==='ACCEPTED').sort((a,b)=>a.acceptedAt-b.acceptedAt).map(o=>o.ticket.number),ready:on.filter(o=>!late(o)).map(o=>({number:o.ticket.number,counter:o.ticket.counter,readyAt:iso(o.readyAt)})),waiting:on.filter(late).map(o=>o.ticket.number)};
@@ -282,6 +283,11 @@ export const orderHandlers={
   const o=orderFor(x,params.orderId),{to}=body;if(o.status===to)return [200,orderView(x,o)];
   if(o.status!=={READY:'ACCEPTED',PICKED_UP:'READY',ACCEPTED:'READY'}[to]||body.expectedRevision!==o.revision)fail('ORDER_STATE',{currentRevision:o.revision});
   if(to==='READY')ready(x,o,body.counter);else if(to==='PICKED_UP')pickedUp(x,o);else{x.move('order',o,'staff.undo_ready','ACCEPTED');o.readyAt=null;acceptedEvent(x,o)}
+  return [200,orderView(x,o)];
+ },
+ /** 수령했어요. 직원이 다시 불러 revision 이 올랐어도 손님의 수령은 막지 않는다 */
+ pickUpOrder(x,{params}){
+  const o=orderFor(x,params.orderId);if(o.status!=='PICKED_UP'){if(o.status!=='READY')fail('ORDER_STATE',{currentRevision:o.revision});pickedUp(x,o,'customer.picked_up')}
   return [200,orderView(x,o)];
  },
  recallOrder(x,{params,body}){

@@ -9,7 +9,7 @@ const chrome=await openChrome(),skip=chrome?false:'설치된 Chrome 이 없다';
 for(const [transport,width] of [['browser',360],['http',1200]])test(`${transport}, 폭 ${width}: 주문해 보기, 한 단계 넘기기, 눌러서 불러 보기`,{skip},async t=>{
  const file=`/tmp/ordernow-site-${process.pid}-${width}.json`,server=await startServer({port:0,host:'127.0.0.1',dataFile:file,quiet:true}),page=await chrome.newPage({viewport:{width,height:800}}),wrong=[];t.after(async()=>{await page.close();await server.close();fs.rmSync(file,{force:true})});
  page.on('pageerror',e=>wrong.push(String(e))).on('console',m=>m.type()==='error'&&wrong.push(m.text()));if(transport==='browser')await page.route('**/ordernow.json',r=>r.fulfill({contentType:'application/json',body:fs.readFileSync('dist/ordernow.json','utf8')}));
- await page.goto(`http://localhost:${server.port}/`);await page.waitForSelector('.op');assert.equal(await page.locator('.op').count(),97);
+ await page.goto(`http://localhost:${server.port}/`);await page.waitForSelector('.op');assert.equal(await page.locator('.op').count(),98);
  await page.click('#order');await page.waitForFunction(()=>!document.querySelector('#order').disabled);assert.match(await page.locator('#story li').last().innerText(),/번호는 101번/);
  await page.locator('#store button',{hasText:'다음으로'}).click();await page.locator('#store .row',{hasText:'101번 · 나왔어요'}).waitFor();
  await page.click('#startSession summary');await page.click('#startSession .btn.act');await page.locator('#startSession .code',{hasText:'201'}).waitFor();

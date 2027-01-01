@@ -74,7 +74,8 @@ test('휴대폰: 비회원, 회원, 넘기기, 카드, 자주 시킨 메뉴, 보
  const reg=await m.call('POST','/v1/me/payment-methods');await w.pass(3000);const {paymentMethodId}=await m.call('GET',`/v1/me/payment-methods/registrations/${reg.registrationId}`);assert.equal((await m.call('GET','/v1/me/payment-methods')).paymentMethods[0].paymentMethodId,paymentMethodId);
  const {order}=await orderOne(m,{channel:'APP'});await m.call('POST',`/v1/orders/${order.orderId}/payments`,{method:'APP_CARD',expectedAmountWon:4000,paymentMethodId});await w.pass(1500);
  assert.ok(live.of('payment.changed').some(e=>e.data.status==='SUCCEEDED'));assert.equal((await m.call('GET','/v1/me/orders?active=true')).orders[0].orderId,order.orderId);
- for(let n=0;n<3;n++)await w.dummy('POST',`orders/${order.orderId}/advance`);
+ for(let n=0;n<2;n++)await w.dummy('POST',`orders/${order.orderId}/advance`);
+ assert.equal((await m.call('POST',`/v1/orders/${order.orderId}/pickup`)).status,'PICKED_UP');
  assert.equal((await m.call('GET','/v1/me/stores/coffee/usuals')).usuals[0].easyName,'아메리카노');
  await m.call('DELETE',`/v1/me/payment-methods/${paymentMethodId}`);
  const {code}=await m.call('POST','/v1/shares',{storeId:'coffee',lines:[{itemId:'latte',options:{temp:['hot'],size:['m']},quantity:2}]});assert.equal((await (await w.guest()).call('GET',`/v1/shares/${code}`)).lines[0].currentPriceWon,4500);
