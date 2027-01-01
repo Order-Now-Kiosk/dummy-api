@@ -48,7 +48,7 @@
    {"response":"resolveVoice","status":200,"body":{"utteranceId":"utt_01KDT4QZ8M0000000000000042","expectedRevision":7,"next":"RETRY","heardText":"어… 그거","speak":"다시 한번 말해 주세요.","reason":"NOT_UNDERSTOOD","title":"잘 못 들었어요","text":"“아메리카노 하나 줘”처럼 말해 보세요."}},
    {"response":"resolveVoice","status":200,"note":"두 잔 가운데 한 잔만 바꾸고, 함께 물은 것도 이어서 답한다","body":{"next":"CHANGE","utteranceId":"utt_01KDT4QZ8M0000000000000044","heardText":"하나는 얼음 빼 주고 화장실은 어디예요?","expectedRevision":7,"speak":"아메리카노 한 잔만 얼음을 뺐어요.","actionId":"act_01KDT4QZ8M0000000000000046","label":"아메리카노 한 잔만 얼음 없이","commands":[{"op":"SET_OPTIONS","lineId":"lin_01KDT4QZ8M0000000000000007","options":{"temp":["ice"],"size":["l"],"ice":["x"]},"applyQuantity":1}],"then":[{"next":"TELL","speak":"화장실은 직원이 알려 드릴게요. 불러 드릴까요?","title":"화장실","text":"직원에게 물어봐 주세요.","staffSuggested":true}]}},
    {"request":"changeCart","note":"commands 를 그대로 보낸다","body":{"op":"MANY","actionId":"act_01KDT4QZ8M0000000000000046","expectedRevision":7,"source":"VOICE","commands":[{"op":"SET_OPTIONS","lineId":"lin_01KDT4QZ8M0000000000000007","options":{"temp":["ice"],"size":["l"],"ice":["x"]},"applyQuantity":1}]}},
-   {"response":"resolveVoice","status":503,"body":{"code":"VOICE_TIMEOUT","message":"잘 못 들었어요. 화면에서 골라 주세요.","requestId":"req_17"}}
+   {"response":"resolveVoice","status":503,"body":{"code":"VOICE_TIMEOUT","message":"잘 못 들었어요. 다시 말씀해 주세요.","requestId":"req_17"}}
   ]},
   {"name":"휴대폰에서 고르고 키오스크에서 카드 내기","screens":"앱 장바구니 → 키오스크 카드","steps":[
    {"response":"createConnectRef","status":201,"note":"태그에 실은 주소","body":{"connectRef":"q3Vd7mXn0aKf2TzPLr8YwA","url":"https://ordernow.example/k/dev_01KDT4QZ8M0000000000000003?c=q3Vd7mXn0aKf2TzPLr8YwA","expiresAt":"2026-12-31T03:01:00.000Z"}},

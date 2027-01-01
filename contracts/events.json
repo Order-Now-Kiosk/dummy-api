@@ -1921,7 +1921,7 @@
       },
       {
         "metric": "voice_retry_rate",
-        "prd": "음성 되물은 비율",
+        "prd": "음성 못 알아듣고 넘긴 비율",
         "numerator": "voice_resolved.next=RETRY",
         "denominator": "voice_resolved"
       },
