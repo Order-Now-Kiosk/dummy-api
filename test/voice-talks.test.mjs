@@ -24,6 +24,12 @@ test('규칙에 없는 세는 말도 그 매장의 메뉴판에 있으면 개수
 });
 test('직원을 부르는 말과 부르지 말라는 말을 가려듣는다. 직원을 메뉴 이름으로 알지 않는다',async()=>{
  const next=async says=>Promise.all(says.map(async t=>{const {last}=await talk('coffee',[t]);return [t,last.next,/못 찾았어요/.test(last.title??'')]}));
- const call=['직원 불러 주세요','직원 불러 주실 수 있나요?','직원 있어요?','점원 좀 오라고 해 주세요'],leave=['직원 안 불러도 돼요','직원분은 안 오셔도 돼요','직원 부르지 마세요'];
+ const call=['직원 불러 주세요','직원 불러 주실 수 있나요?','직원 있어요?','점원 좀 오라고 해 주세요','직원분 좀 불러도 될까요?','직원분 안 계신가요?'],leave=['직원 안 불러도 돼요','직원분은 안 오셔도 돼요','직원 부르지 마세요'];
  assert.deepEqual(await next(call),call.map(t=>[t,'STAFF',false]));assert.deepEqual(await next(leave),leave.map(t=>[t,'RETRY',false]));
+});
+test('메뉴와 함께 물어본 것에는, 메뉴를 그만둬도 답한다. 담은 것이 없으면 결제로 가지 않는다',async()=>{
+ const left=async(...says)=>{const {end,last}=await talk('coffee',says);return [end,last.topic,(last.then||[]).map(t=>t.title??t.screen)]},ask='아메리카노 하나 주고 ';
+ for(const no of ['>안 담기','안 담을래요','모두 취소해 주세요'])assert.deepEqual(await left(ask+'화장실 어디예요?',no),['','KEPT',['화장실']],no);
+ assert.deepEqual(await left(ask+'와플은 얼마예요?','안 담을래요'),['','KEPT',['크림 와플 값이에요']]);
+ assert.deepEqual(await left(ask+'결제할게요','안 담을래요'),['','KEPT',[]]);assert.deepEqual(await left('쿠키 하나 주세요',ask+'결제할게요','안 담을래요'),['cookie x1','KEPT',['REVIEW']]);
 });

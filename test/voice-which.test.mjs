@@ -1,4 +1,4 @@
-/* 두 메뉴가 같은 이름을 함께 쓸 때. 샘플 매장에는 없는 일이라 지어낸 메뉴를 넣고 본다 */
+/* 두 메뉴가 같은 이름을 함께 쓸 때. 샘플 커피집의 케이크 둘과, 지어낸 메뉴로 본다 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as V from '../contracts/voice.mjs';
@@ -15,6 +15,12 @@ function made(){
 }
 const all=async(talks,more)=>{const bad=[];await Promise.all(talks.map(async([want,...says])=>{const {end,log}=await talk('coffee',says,{contract:made(),...more});if(end!==want)bad.push(`기대 {${want}}\n  ${log.join('\n  ')}`)}));assert.deepEqual(bad,[])};
 
+test('샘플 커피집의 ‘케이크’는 두 가지라 어느 것인지 묻는다. 이름을 다 말하면 묻지 않는다',async()=>{
+ const {end,last}=await talk('coffee',['쿠키 두 개하고 케이크 한 조각 주세요']);
+ assert.equal(end,'');assert.deepEqual([last.topic,last.items,last.also],['WHICH_ITEM',['cakeb','cakec'],['초코 쿠키']]);
+ assert.equal((await talk('coffee',['쿠키 두 개하고 케이크 한 조각 주세요','초코로 주세요'])).end,'cakec x1; cookie x2');
+ for(const [t,want] of [['초코 케이크 한 조각 주세요','cakec x1'],['생크림 케이크 한 조각 주세요','cakeb x1'],['딸기케이크 한 조각 주세요','cakeb x1']])assert.equal((await talk('coffee',[t])).end,want,t);
+});
 test('이름만 듣고 하나를 고르지 않는다. 사진과 값을 보일 메뉴를 주고 묻는다',async()=>{
  const {end,last}=await talk('coffee',['파이 두 조각 주세요'],{contract:made()});
  assert.equal(end,'');assert.equal(last.topic,'WHICH_ITEM');assert.deepEqual(last.items,['walnut','apple']);assert.match(last.questionId,/^qst_/);
