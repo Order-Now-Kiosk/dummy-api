@@ -12,6 +12,28 @@ const {seeds,hints}=loadContract(),CASES=new URL('../../PRD/packages/contracts/v
 const key=(store,ls=[])=>ls.map(l=>{const p=priceSelection(seeds[store],l);return `${l.itemId} ${optionsKey(p.ok?p.options:l.options||{})} x${l.quantity}`}).sort().join('; ');
 const DOES=['ADD','CHANGE','UNDO'];
 
+/* 기획서의 비공개 사례가 없는 곳에서도 규칙 해석기를 확인한다. */
+function hear(store,text,cart=[]){
+ const ctx={seed:seeds[store],hints,text,cart,screen:'MENU'},ops=V.followOps(ctx)||V.quickOps(ctx)||interpret(ctx);
+ return V.resolve(ops,ctx);
+}
+test('고쳐 말할 대상이 없을 때는 같은 메뉴를 더 담지 않는다. 새로 달라고 하면 더 담는다',()=>{
+ const cart=[{lineId:'lin_1',itemId:'fries',options:{},quantity:1}];
+ const r=hear('burger','치즈볼 말고 감자튀김이라고요',cart);
+ assert.equal(r.next,'RETRY');assert.deepEqual(r.cart,cart);
+ assert.equal(hear('burger','치즈볼 말고 감자튀김 하나 주세요',cart).cart[0].quantity,2);
+});
+test('시키지 말라는 메뉴와 예상 금액을 따져 보는 말은 주문에서 뺀다',()=>{
+ assert.equal(hear('korean','고기만두는 시키지 마').next,'RETRY');
+ assert.equal(key('korean',hear('korean','고기만두는 시키지 마 나는 비빔밥으로 해 줘').cart),'bibim  x1');
+ assert.equal(hear('coffee','쿠키 추가하면 이만 원이 넘어가요?').next,'RETRY');
+});
+test('잔 수를 말한 순서대로 나누고 카페인 유무를 묻는 말도 알아듣는다',()=>{
+ const r=hear('coffee','유자차 큰 거 네 잔 세 잔은 아이스 한 잔은 따뜻하게');
+ assert.equal(key('coffee',r.cart),'citron size=l&temp=hot x1; citron size=l&temp=ice x3');
+ assert.equal(hear('coffee','카페인 없는 거 있나요?').topic,'COFFEE');
+});
+
 test('새 문장: 규칙을 쓰기 전에 지은 문장으로 잰다',t=>{
  const read=s=>s.split(';').map(x=>x.trim()).filter(Boolean).map((x,i)=>{const w=x.split(' ');return {lineId:'lin_'+(i+1),itemId:w[0],options:Object.fromEntries(w.slice(1,-1).map(o=>o.split('=')).map(([g,v])=>[g,v.split('+')])),quantity:+w.at(-1).slice(1)}});
  let ok=0;const silent=[];
@@ -29,7 +51,7 @@ async function ask(w,me,c,ops){
   if(c.pending)db.questions[qst]={optionIds:[],groupId:null,steps:[],then:[],...swap(c.pending),questionId:qst,sessionId:s.sessionId,cartRevision:cart.revision,utteranceId:w.id('utt'),expectedRevision:cart.revision,heard:'',answered:false}});
  return me.say(s,c.text,{screen:c.screen||'MENU',pending:c.pending?{questionId:qst,groupId:c.pending.groupId??null,optionIds:c.pending.optionIds||[]}:null,lastChange:c.lastChange?{actionId:w.id('act'),addedQuantity:0,...swap(c.lastChange)}:null,ops:ops&&JSON.parse(JSON.stringify(ops).replace(/"lin_(\d+)"/g,(_,n)=>`"${id(n)}"`).replace(/"qst_1"/g,`"${qst}"`))});
 }
-for(const [name,own] of [['정답 할 일 목록을 보내면',true],['글만 보내면(규칙 해석기)',false]])test(`사례 364개: ${name} 기대한 일과 사실을 말한다`,{skip},async t=>{
+for(const [name,own] of [['정답 할 일 목록을 보내면',true],['글만 보내면(규칙 해석기)',false]])test(`사례${cases?' '+cases.length+'개':''}: ${name} 기대한 일과 사실을 말한다`,{skip},async t=>{
  const w=world(),kiosks={};for(const s of ['coffee','burger','korean'])kiosks[s]=await w.device(s);let ok=0;const silent=[];
  for(const c of cases){
   const e=c.expect,ctx={seed:seeds[c.store],hints,...c,seedless:undefined},r=await ask(w,kiosks[c.store],c,own?c.ops:null),plan=V.resolve(own?c.ops:interpret(ctx),ctx),bad=[];

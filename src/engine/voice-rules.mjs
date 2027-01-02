@@ -15,7 +15,7 @@ const TOPICS=[
  ['PAY_METHOD',/(카드|현금|페이|상품권|포인트|적립|쿠폰|할부)\S{0,4}(돼|되나|되죠|될까|받|가능|있)/],
  ['PICKUP',/(어디서|언제|어떻게)\S{0,2}(받|찾|나와|나오|가져)/],
  ['OTHER',/리필|반찬|포장(돼|되)|셀프|(뭐가|어떻게)(달라|다르)/],
- ['COFFEE',/커피\S{0,2}(안|없|들)|카페인/],
+ ['COFFEE',/커피\S{0,2}(안|없|들)|카페인(?:이?없는(?:거|걸|것)(?:로도?|도)?(?:있|되|돼|팔))?/],
  ['SPICY',/매워|매운가|맵나|맵습|맵죠|매콤한가/],
  ['RICE',/밥\S*(나오|나와|주나|같이|포함|따로|별도|딸려)/],
  ['SIZE',/몇(미리|밀리|인분|개예|개인|개들|개나|조각)|양[이은](?!랑)|얼마나(커|크|많)|혼자\S*먹|크기/],
@@ -54,12 +54,19 @@ export function interpret(ctx){
 
  function clause(raw){
   const {t,words,said}=read(raw),whole=said(0,t.length),lost=s=>dropped.test(t.slice(s[1])),want=WANT.test(raw),pending=c.pending,held=pending?.held?.[0];
-  const wordOf=s=>words.find(w=>w.s[0]<=s[0]&&s[0]<w.s[1]),nums=numbersIn(t,hints);
+  /* 예상 금액을 따져 보는 말이다. */
+  if(/(?:하면|시키면|담으면|사면|먹으면).*원(?:이|을|도)?(?:안)?넘/.test(t))return null;
+  /* numbersIn은 단어별로 찾는다. "두 잔은 차갑게 한 잔은 따뜻하게"는 말한 순서로 나눈다. */
+  const wordOf=s=>words.find(w=>w.s[0]<=s[0]&&s[0]<w.s[1]),nums=numbersIn(t,hints).sort((a,b)=>a.s[0]-b.s[0]);
   const pick=(groups,within=[0,t.length])=>optionsIn(t,groups).filter(o=>inside(o.s,within)&&!lost(o.s)),choice=o=>({groupId:o.groupId,optionIds:[o.optionId],said:said(o.s[0],o.s[1]+(t.slice(o.s[1]).match(/^만?추가/)?.[0].length||0))});
   /* 이름이 낱말의 처음이고 뒤에 다른 말이 붙지 않아야 그 메뉴다. ‘새우튀김’은 새우버거가 아니다 */
   const clean=n=>{const w=wordOf(n.s),after=t.slice(n.s[1],Math.max(n.s[1],words.find(x=>x.s[0]<n.s[1]&&n.s[1]<=x.s[1]).s[1])),before=t.slice(w.s[0],n.s[0]);
    return (!after||PARTICLE.test(after)||pick(seed.groups).some(o=>o.s[0]===n.s[1])||namesIn(t,seed).some(m=>m.s[0]===n.s[1]))&&(!before||pick(seed.groups).some(o=>o.s[1]===n.s[0])||namesIn(t,seed).some(m=>m.s[1]===n.s[0]))};
-  const all=namesIn(t,seed),names=all.filter(n=>clean(n)&&!lost(n.s)).sort((a,b)=>a.s[0]-b.s[0]);
+  const forbidden=n=>/^(?:은|는|을|를|도)?(?:시키|주문하|하|담|넣|고르)지(?:는)?(?:마|말)/.test(t.slice(n.s[1]));
+  const all=namesIn(t,seed),names=all.filter(n=>clean(n)&&!lost(n.s)&&!forbidden(n)).sort((a,b)=>a.s[0]-b.s[0]);
+  /* followOps가 고쳐 말한 대상을 못 찾았어도 "그 메뉴라고요"를 새 주문으로 넘기지 않는다. */
+  if(all.some(n=>/^이?(?:라고|라구|라니까|라고했어|라고했는데)요?$/.test(t.slice(n.s[1]))))return null;
+  if(!names.length&&all.some(forbidden))return null;
   const others=seed.alternatives.flatMap(a=>a.names.map(plain).map(n=>[n,t.indexOf(n)])).filter(([,i])=>i>=0).map(([n,i])=>{const w=wordOf([i,i+n.length]);return {alt:true,s:[i,Math.max(i+n.length,w.s[1]-(/(은|는|이|가|을|를|도|랑|하고|요|로)$/.exec(t.slice(i+n.length,w.s[1]))?.[0].length||0))]}}).filter((a,i,l)=>!l.some((b,j)=>j!==i&&inside(a.s,b.s)&&(b.s[1]-b.s[0]>a.s[1]-a.s[0]||j<i)));
   const things=[...names.filter(n=>!others.some(o=>touch(o.s,n.s))),...others].sort((a,b)=>a.s[0]-b.s[0]);
   /* 메뉴도 수도 선택도 아닌 말. 처음 보는 메뉴 이름일 수 있다 */

@@ -47,8 +47,8 @@ export function talker({seed,stock,total,number,pickup}){
 
  const missing=l=>visibleGroups(seed,l.itemId,l.options).filter(g=>g.min>0&&!l.options[g.groupId]?.length);
  function ask(itemId,groupId,held){
-  const g=group(groupId),l=held.find(l=>l.itemId===itemId&&missing(l).some(m=>m.groupId===groupId))||{itemId,options:{}},options=visibleGroups(seed,itemId,l.options).find(x=>x.groupId===groupId)?.options||g.options,question=g.question||`${josa(g.easyName,'은','는')} 어떻게 드릴까요?`;
-  return {speak:question,itemId,easyName:item(itemId).easyName,groupId,question,options:options.map(o=>({optionId:o.optionId,easyName:o.easyName,note:o.note??null,priceDeltaWon:o.priceDeltaWon,soldOut:sold(`option:${groupId}:${o.optionId}`)})),remaining:Math.max(0,held.reduce((n,l)=>n+missing(l).length,0)-1)};
+  const g=group(groupId),l=held.find(l=>l.itemId===itemId&&missing(l).some(m=>m.groupId===groupId))||{itemId,options:{}},options=visibleGroups(seed,itemId,l.options).find(x=>x.groupId===groupId)?.options||g.options,question=g.question||`${josa(g.easyName,'은','는')} 어떻게 드릴까요?`,also=[...new Set(held.map(h=>h.itemId).filter(id=>id!==itemId))].map(id=>item(id).easyName);
+  return {speak:question,itemId,easyName:item(itemId).easyName,...(also.length?{also}:{}),groupId,question,options:options.map(o=>({optionId:o.optionId,easyName:o.easyName,note:o.note??null,priceDeltaWon:o.priceDeltaWon,soldOut:sold(`option:${groupId}:${o.optionId}`)})),remaining:Math.max(0,held.reduce((n,l)=>n+missing(l).length,0)-1)};
  }
 
  function offer(r){
@@ -130,7 +130,7 @@ export function talker({seed,stock,total,number,pickup}){
  const POINT={PAY_BUTTON:'결제하려면 여기를 누르세요.',CARD_SLOT:'화면 바로 아래, 불이 켜진 곳에 카드를 꽂아 주세요.',MENU:'먼저 드실 메뉴를 골라 주세요.'};
  /** 장바구니를 바꾸지 않는 답. 이어서 보일 것(then)에도 쓴다 */
  function side(r,heard){
-  if(r.next==='TELL')return {next:'TELL',...answer(r,heard)};
+  if(r.next==='TELL')return {next:'TELL',topic:r.topic,...answer(r,heard)};
   if(r.next==='POINT')return {next:'POINT',speak:POINT[r.target]||`이미 결제했어요.${number?` 번호는 ${number}번이에요.`:''}`,target:r.target};
   if(r.next==='OPEN_PAYMENT'){const t=won(total(r.after));return {next:'OPEN_PAYMENT',speak:{REVIEW:`모두 ${t}이에요. 맞으면 결제하기를 눌러 주세요.`,PAY:'어떻게 결제하시겠어요?',CARD:`${t}이에요. 화면 아래에 카드를 꽂아 주세요.`,CASH:'현금은 직원이 받아요.'}[r.screen],screen:r.screen}}
   if(r.next==='STAFF')return {next:'STAFF',speak:'직원을 불러 드릴까요?',askedText:heard};

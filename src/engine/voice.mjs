@@ -26,19 +26,21 @@ function checkStock(r,{seed,talk}){
  return r;
 }
 /** 정한 일 → 계약의 VoiceResult. 물음이면 기억해 둔다 */
-function present(x,r,{session,cart,from,heard,seed,stock,talk}){
+function present(x,r,{session,cart,from,heard,seed,stock,talk,open=null}){
  const {db}=x,base={utteranceId:from.utteranceId,heardText:heard,expectedRevision:from.expectedRevision},actionId='act_'+from.utteranceId.slice(4),rest=(r.then||[]).map(t=>({...t,after:t.after||(['ADD','CHANGE'].includes(r.next)?r.cart:undefined)}));
  const then=rest.length?{then:rest.map(t=>{const {items,addable,askedText,reason,...v}=talk.side(t,heard);return v})}:{};
- const question=(kind,more={})=>{for(const q of Object.values(db.questions))if(q.sessionId===session.sessionId)delete db.questions[q.questionId];
+ const question=(kind,more={})=>{for(const q of Object.values(db.questions))if(q.sessionId===session.sessionId&&q!==open)delete db.questions[q.questionId];
   const q={questionId:x.id('qst'),sessionId:session.sessionId,cartRevision:cart.revision,kind,groupId:r.askGroup??null,optionIds:r.askGroup?talk.group(r.askGroup).options.map(o=>o.optionId):[],held:clone(r.held||[]),steps:clone(r.steps||[]),then:clone(r.then||[]),utteranceId:from.utteranceId,expectedRevision:from.expectedRevision,heard,answered:false,...clone(more)};
   db.questions[q.questionId]=q;return q.questionId};
  switch(r.next){
   case 'ADD':return {next:'ADD',...base,actionId,...talk.add(r.lines),...then};
   case 'CHANGE':{const commands=r.commands.map(c=>c.lineId===null?null:c).filter(Boolean);return {next:'CHANGE',...base,actionId,commands,...talk.change(commands,cartOf(cart)),...then}}
   case 'UNDO':{const l=from.lastChange,line=cart.lines.find(q=>q.lineId===l.lineId);return {next:'UNDO',...base,actionId,undoOf:l.actionId,speak:l.addedQuantity&&line?`방금 담은 ${josa(talk.name(line),'을','를')} 뺐어요.`:'방금 바꾼 것을 되돌렸어요.'}}
-  case 'ASK':return {next:'ASK',...base,...talk.ask(r.askItem,r.askGroup,r.held),questionId:question('ASK'),...then};
-  case 'OFFER':return {next:'OFFER',...base,...talk.offer(r),questionId:question('OFFER'),...then};
-  default:{const v=talk.side(r,heard),mine=r.next!=='TELL'?null:r.topic==='WHICH'&&r.op?question('WHICH',{op:r.op,lineIds:r.lineIds,held:[]}):v.addable&&ASKS.has(r.topic)?question('ABOUT',{held:[v.addable],topic:r.topic,steps:[],then:[]}):null;
+  /* 묻는 중에 다른 것을 더 시켰으면, 그것도 들었다고 말하고 다시 묻는다 */
+  case 'ASK':{open=null;const a=talk.ask(r.askItem,r.askGroup,r.held);return {next:'ASK',...base,...a,...(r.kept?{speak:`네, 그것도 같이 할게요. ${a.speak}`}:{}),questionId:question('ASK'),...then}}
+  case 'OFFER':open=null;return {next:'OFFER',...base,...talk.offer(r),questionId:question('OFFER',{reason:r.reason}),...then};
+  /* 묻는 중이면 그 물음을 그대로 둔다. 값을 물어본 메뉴를 그 자리에서 담으면 고르던 것이 없어지므로 담기 단추는 빼고 보인다 */
+  default:{const v=talk.side(r,heard);if(open&&v.addable)v.addable=null;const mine=r.next!=='TELL'?null:r.topic==='WHICH'&&r.op?question('WHICH',{op:r.op,lineIds:r.lineIds,held:[]}):v.addable&&ASKS.has(r.topic)?question('ABOUT',{held:[v.addable],topic:r.topic,steps:[],then:[]}):null;
    return {...base,...v,...(mine?{questionId:mine}:{}),...(mine&&r.topic==='WHICH'?{lineIds:r.lineIds}:{}),...(r.next==='TELL'?then:{})}}
  }
 }
@@ -61,9 +63,10 @@ export const voiceHandlers={
   if(!body.text)fail('INVALID_REQUEST',{errors:[{field:'text',code:'INVALID_REQUEST',message:'더미는 받아 적은 글만 받아요'}]});
   const env=talkFor(x,session,cart),q=body.pending&&x.db.questions[body.pending.questionId],pending=q&&!q.answered&&q.sessionId===session.sessionId&&q.cartRevision===cart.revision?q:null;
   const ctx={seed:env.seed,hints:x.env.hints,text:body.text,cart:cartOf(cart),lastChange:body.lastChange,pending,screen:body.screen,similar:body.similar,focus:body.focus,dropped:droppedBy(x,body.lastChange)};
-  const ops=V.followOps(ctx)||V.quickOps(ctx)||body.ops||interpret(V.told(pending)?{...ctx,pending:null}:ctx),r=V.resolve(ops,ctx);
+  const ops=V.followOps(ctx)||V.quickOps(ctx)||V.mendOps(body.ops||interpret(V.told(pending)?{...ctx,pending:null}:ctx),ctx),r=V.resolve(ops,ctx);
   if(ops.some(o=>o.op==='ANSWER')&&pending&&r.next!=='RETRY')q.answered=true;
-  return [200,finish(x,r,ops,{...env,session,cart,from:body,heard:r.next==='RETRY'?body.text:tidy(body.text)})];
+  const open=pending&&!q.answered&&!V.told(q)?q:null;
+  return [200,finish(x,r,ops,{...env,session,cart,from:body,open,heard:r.next==='RETRY'?body.text:tidy(body.text)})];
  },
  answerVoiceQuestion(x,{params,body}){
   const q=x.db.questions[params.questionId],s=q&&x.db.sessions[q.sessionId];if(!s||s.deviceId!==x.who.id)fail('NOT_FOUND');
