@@ -8,7 +8,7 @@ const full=loadContract(),slim=loadContract({slim:true});
 
 test('줄인 계약에도 메뉴판, 배치, 오류 문구가 그대로 있다',()=>{
  for(const k of ['seeds','errors'])assert.deepEqual(slim[k],full[k],k);
- const {about,hintBoost,...hints}=full.hints;assert.deepEqual(slim.hints,hints);
+ const {about,phrases,...hints}=full.hints;assert.deepEqual(slim.hints,hints);
 });
 test('줄인 계약의 스키마에 칸 이름이 그대로 있다',()=>{
  for(const [n,s] of Object.entries(slim.schemas))assert.deepEqual(Object.keys(s.properties||{}),Object.keys(full.schemas[n].properties||{}),n);

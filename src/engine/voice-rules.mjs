@@ -1,6 +1,6 @@
 /* 말뜻을 읽는 모델의 자리를 대신하는 규칙 해석기. 더미에만 있다. 손님 말 → 할 일 목록(계약의 VoiceOps). 못 알아들으면 빈 목록.
    틀리게 낸 것은 voice.mjs 의 checkOps 가 한 번 더 막는다. 어긋나면 담지 않고 다시 묻는다 */
-import {plain,namesIn,numbersIn,optionsIn} from '../../contracts/voice.mjs';
+import {plain,namesIn,numbersIn,optionsIn,menuHints} from '../../contracts/voice.mjs';
 import {visibleGroups} from '../../contracts/price.mjs';
 
 const WANT=/줘|주세요|주이소|주시|주실|줄래|줄 수|담아|할게|할께|먹을게|마실게|시킬게|부탁/;
@@ -46,7 +46,7 @@ function clauses(raw,ctx){
 }
 
 export function interpret(ctx){
- const c={...ctx,cart:ctx.cart||[]},{seed,hints}=c,ops=[],item=id=>seed.items.find(i=>i.itemId===id),group=id=>seed.groups.find(g=>g.groupId===id);
+ const c={...ctx,cart:ctx.cart||[]},{seed}=c,hints=menuHints(seed,c.hints),ops=[],item=id=>seed.items.find(i=>i.itemId===id),group=id=>seed.groups.find(g=>g.groupId===id);
  const units=hints.units.join('|'),cut=hints.cancel.map(plain).join('|'),dropped=new RegExp(`^(${units})?(은|는|이|가|도|거|걸로|로)?(${cut})`),filler=new Set([...hints.filler,'제발','빨리','얼른']);
  if(TALK.test(plain(c.text))&&!WANT.test(c.text))return [];
  for(const raw of clauses(c.text,c)){const r=clause(raw);if(!r)return [];ops.push(...r)}
@@ -62,8 +62,11 @@ export function interpret(ctx){
   /* 이름이 낱말의 처음이고 뒤에 다른 말이 붙지 않아야 그 메뉴다. ‘새우튀김’은 새우버거가 아니다 */
   const clean=n=>{const w=wordOf(n.s),after=t.slice(n.s[1],Math.max(n.s[1],words.find(x=>x.s[0]<n.s[1]&&n.s[1]<=x.s[1]).s[1])),before=t.slice(w.s[0],n.s[0]);
    return (!after||PARTICLE.test(after)||pick(seed.groups).some(o=>o.s[0]===n.s[1])||namesIn(t,seed).some(m=>m.s[0]===n.s[1]))&&(!before||pick(seed.groups).some(o=>o.s[1]===n.s[0])||namesIn(t,seed).some(m=>m.s[1]===n.s[0]))};
-  const forbidden=n=>/^(?:은|는|을|를|도)?(?:시키|주문하|하|담|넣|고르)지(?:는)?(?:마|말)/.test(t.slice(n.s[1]));
-  const all=namesIn(t,seed),names=all.filter(n=>clean(n)&&!lost(n.s)&&!forbidden(n)).sort((a,b)=>a.s[0]-b.s[0]);
+  /* “와플은 시키지 마세요”, “와플은 싫고 쿠키 주세요”의 앞 메뉴 */
+  const forbidden=n=>/^(?:(?:은|는|을|를|도)?(?:시키|주문하|하|담|넣|고르)지(?:는)?(?:마|말)|(?:은|는|이|가|을|를|도)?(?:싫어|싫고|싫으|싫은|안먹|못먹|별로))/.test(t.slice(n.s[1]));
+  /* 두 메뉴가 함께 쓰는 이름은 한 번만 센다. 담은 메뉴가 있으면 그것으로 본다. 어느 것인지 묻는 일은 voice.mjs 가 한다 */
+  const own=n=>c.cart.some(l=>l.itemId===n.itemId),all=namesIn(t,seed).sort((a,b)=>own(b)-own(a)).filter((n,i,l)=>l.findIndex(m=>m.s[0]===n.s[0]&&m.s[1]===n.s[1])===i);
+  const names=all.filter(n=>clean(n)&&!lost(n.s)&&!forbidden(n)).sort((a,b)=>a.s[0]-b.s[0]);
   /* followOps가 고쳐 말한 대상을 못 찾았어도 "그 메뉴라고요"를 새 주문으로 넘기지 않는다. */
   if(all.some(n=>/^이?(?:라고|라구|라니까|라고했어|라고했는데)요?$/.test(t.slice(n.s[1]))))return null;
   if(!names.length&&all.some(forbidden))return null;
@@ -78,7 +81,9 @@ export function interpret(ctx){
    ||(!want&&!pending&&names.length&&(/어때|(?<!하)나요$|까요$|(?<!추)가요$/.test(t)||/\?\s*$/.test(raw))?'OTHER':null);
   const guide=/어디\S{0,3}(내|넣|꽂|대|눌)|(이제|다음)\S*(뭐|어떻게)|뭐\S{0,2}눌러|어떻게해/.test(t);
   if(guide&&!names.length)return [{op:'GUIDE',said:whole}];
-  if(topic){
+  /* “직원 불러 주실 수 있나요?”는 직원이라는 메뉴가 있느냐는 말이 아니다 */
+  const crew=!things.length&&/직원|점원|종업원/.test(t);
+  if(topic&&!(crew&&topic==='AVAILABLE')){
    const target=names[0]?item(names[0].itemId):null,un=!target&&['PRICE','AVAILABLE'].includes(topic)?others[0]?{name:said(...others[0].s)}:unknown():null;
    const choices=['PRICE','AVAILABLE','SIZE'].includes(topic)?last(pick(target?seed.groups.filter(g=>target.groupIds.includes(g.groupId)):seed.groups).filter(o=>!names.some(n=>inside(o.s,n.s)))):[];
    const q=['PRICE','AVAILABLE'].includes(topic)?nums.find(n=>!choices.some(o=>touch(o.s,n.s))&&!all.some(a=>inside(n.s,a.s))):null;
@@ -88,7 +93,7 @@ export function interpret(ctx){
 
   /* ── 직원, 결제, 포장 ── */
   if(!things.length){
-   if(/직원|종업원|불러|도와|도움|아주머니|사장님|여기요$/.test(t))return [{op:'STAFF',said:whole}];
+   if(crew||/불러|도와|도움|아주머니|사장님|여기요$/.test(t))return [{op:'STAFF',said:whole}];
    if(/결제|계산|카드|현금|상품권|(폰|페이)(으)?로/.test(t))return [{op:'PAY',method:/카드/.test(t)?'CARD':/폰|페이/.test(t)?'PHONE':/현금|상품권/.test(t)?'CASH':'ANY',said:whole}];
   }
   const out=[],place=t.match(/포장|가져갈|싸갈|테이크아웃|먹고갈|여기서먹|매장에서먹/);

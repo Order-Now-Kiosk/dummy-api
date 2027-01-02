@@ -67,19 +67,22 @@ export function talker({seed,stock,total,number,pickup}){
  /* ── 물어본 말에 답하기 ── */
  const staff=(title,text,speak)=>({title,text,speak,staffSuggested:true});
  const plainTell=(title,text='',more={})=>({title,text,speak:[title,text].filter(Boolean).map(s=>/[.?!]$/.test(s)?s:s+'.').join(' '),staffSuggested:false,...more});
- const show=(title,items,text='어떤 걸로 드릴까요?')=>plainTell(title,text,{items:items.map(i=>i.itemId)});
  const onSale=seed.items.filter(i=>i.active&&!gone(i.itemId));
  const PLACES=[[/화장실/,'화장실'],[/주차/,'주차'],[/와이파이|비밀번호/,'와이파이'],[/물/,'물']];
+ /* 아직 고르지 않아서 값이 정해지지 않은 묶음. 공깃밥은 따로 시키는 것이라 보지 않는다 */
+ const openPrice=(i,chosen={})=>visibleGroups(seed,i.itemId,filled({itemId:i.itemId,options:chosen,quantity:1}).options).find(g=>g.min>0&&g.groupId!=='rice'&&!chosen[g.groupId]&&g.options.some(o=>o.priceDeltaWon));
  function priceTell(i,q){
-  const n=q.quantity||1,chosen=Object.fromEntries((q.choices||[]).map(c=>[c.groupId,c.optionIds])),unit=n>1?count(n,i.unit):'',base={itemId:i.itemId,options:chosen,quantity:1},addable={itemId:i.itemId,options:chosen,quantity:n};
+  const n=q.quantity||1,chosen=Object.fromEntries((q.choices||[]).map(c=>[c.groupId,c.optionIds])),unit=n>1?count(n,i.unit):'',addable={itemId:i.itemId,options:chosen,quantity:n};
   /* 고르는 데 따라 값이 다르면 다 말하고, 정해 말했으면 그 값만 말한다 */
-  const open=visibleGroups(seed,i.itemId,filled(base).options).find(g=>g.min>0&&g.groupId!=='rice'&&!chosen[g.groupId]&&g.options.some(o=>o.priceDeltaWon));
+  const open=openPrice(i,chosen);
   const w=options=>won(price({itemId:i.itemId,options,quantity:n})),said=Object.entries(chosen).flatMap(([g,ids])=>group(g).options.filter(o=>ids.includes(o.optionId)&&o.priceDeltaWon!=null&&group(g).options.some(x=>x.priceDeltaWon)).map(short));
   if(!open){const v=w(chosen),who=[i.easyName,...said,unit].filter(Boolean).join(' ');return {speak:`${josa(who,'은','는')} ${v}이에요.`,title:`${i.easyName} 값이에요`,text:[...said,unit,v].filter(Boolean).join(' '),items:[i.itemId],addable,staffSuggested:false}}
   const each=open.options.map(o=>`${short(o)} ${w({...chosen,[open.groupId]:[o.optionId]})}`);
   return {speak:`${josa(i.easyName,'은','는')} ${unit?unit+'에 ':''}${each.join(', ')}이에요.`,title:`${i.easyName}${unit?' '+unit:''} 값이에요`,text:each.join(' · '),items:[i.itemId],addable,staffSuggested:false};
  }
- function answer(q,heard){
+ /* 묻던 것이 아래에 있으면(open) 사진을 눌러 담지 못한다. 고르던 것이 없어지기 때문이다. 말로는 함께 담을 수 있다 */
+ function answer(q,heard,open){
+  const show=(title,items,text='어떤 걸로 드릴까요?')=>plainTell(title,open?'담고 싶은 메뉴는 이름을 말씀해 주세요.':text,{items:items.map(i=>i.itemId)});
   const i=item(q.itemId),f=i?.facts||{},ask=q.ask||{},pack=group('pack'),size=group('size'),own=i&&!gone(i.itemId)?{items:[i.itemId],addable:{itemId:i.itemId,options:{},quantity:1}}:i?{items:[i.itemId]}:{};
   const unknown=()=>staff('그건 제가 잘 몰라요','직원에게 물어봐 주세요.','그건 제가 잘 몰라요. 직원을 불러 드릴까요?');
   switch(q.topic){
@@ -116,6 +119,17 @@ export function talker({seed,stock,total,number,pickup}){
    case 'KEPT':return plainTell('네, 그대로 둘게요','천천히 골라 보세요.');
    case 'NOT_IN_CART':return plainTell(q.name?`${josa(q.name,'은','는')} 담은 메뉴에 없어요`:'담은 메뉴에 없어요');
    case 'WHICH':return q.items?.length?plainTell(q.op?.op==='REMOVE'?'어떤 메뉴를 뺄까요?':'어떤 메뉴요?','이름을 말씀하시거나 눌러 주세요.',{items:[...new Set(q.items)]}):plainTell('아직 담은 메뉴가 없어요','먼저 드실 메뉴를 골라 주세요.');
+   /* 두 메뉴가 함께 쓰는 이름을 말했다. 시킨 것이면(ops) 어느 것인지 묻고, 물어본 것이면 값만 알려 준다 */
+   case 'WHICH_ITEM':{
+    const of=q.items.map(item),shared=`${josa(`‘${q.word}’`,'이라고','라고')} 부르는 메뉴가 ${count(of.length,'가지')}예요`;
+    if(q.ops){
+     /* 묻는 메뉴 말고 함께 들고 있는 것. 이름이 겹쳐 다음에 물을 것은 손님이 부른 이름으로 적는다. 팔지 않아 다른 것을 권할 것은 적지 않는다 */
+     const asked=q.ops.find(o=>o.which&&o.op!=='ASK'),also=[...new Set([...q.ops.filter(o=>o.op==='ADD'&&o!==asked).map(o=>o.itemId?item(o.itemId).easyName:o.which&&o.name),...(q.keep?.held||[]).filter(l=>!['NOT_SOLD','SOLD_OUT'].includes(l.offered?.reason)).map(name)].filter(Boolean))];
+     return {...plainTell('어떤 메뉴로 드릴까요?',`${shared}. 이름을 말씀하시거나 눌러 주세요.`,{items:q.items}),...(also.length?{also}:{}),speak:`어떤 메뉴로 드릴까요? ${josa(nice(of),'이','가')} 있어요.`};
+    }
+    const from=i=>!!openPrice(i),cost=i=>won(i.priceWon)+(from(i)?'부터':'');
+    return {...plainTell(shared,of.map(i=>`${i.easyName} ${cost(i)}`).join(' · '),{items:q.items}),speak:`${of.map(i=>`${josa(i.easyName,'은','는')} ${cost(i)}`).join(', ')}${from(of.at(-1))?'예요':'이에요'}.`};
+   }
    case 'TOO_MANY':return staff('한 번에 담을 수 있는 수량을 넘었어요','많이 필요하시면 직원에게 말씀해 주세요.','한 번에 담을 수 있는 수량을 넘었어요. 직원을 불러 드릴까요?');
    case 'NO_SUCH_OPTION':return q.unsupported?.length?staff(`${josa(`‘${q.unsupported[0]}’`,'은','는')} 고를 수 없어요`,'꼭 필요하면 직원을 불러 주세요.',`${josa(`‘${q.unsupported[0]}’`,'은','는')} 고를 수 없어요. 꼭 필요하면 직원을 불러 주세요.`):plainTell('그 메뉴에서는 고를 수 없어요','따뜻한 음료에는 얼음이 안 들어가요. 차가운 걸로 바꾸시려면 “차갑게”라고 말씀해 주세요.');
    case 'EMPTY_CART':return plainTell('먼저 드실 메뉴를 골라 주세요');
@@ -129,8 +143,8 @@ export function talker({seed,stock,total,number,pickup}){
  }
  const POINT={PAY_BUTTON:'결제하려면 여기를 누르세요.',CARD_SLOT:'화면 바로 아래, 불이 켜진 곳에 카드를 꽂아 주세요.',MENU:'먼저 드실 메뉴를 골라 주세요.'};
  /** 장바구니를 바꾸지 않는 답. 이어서 보일 것(then)에도 쓴다 */
- function side(r,heard){
-  if(r.next==='TELL')return {next:'TELL',topic:r.topic,...answer(r,heard)};
+ function side(r,heard,open){
+  if(r.next==='TELL')return {next:'TELL',topic:r.topic,...answer(r,heard,open)};
   if(r.next==='POINT')return {next:'POINT',speak:POINT[r.target]||`이미 결제했어요.${number?` 번호는 ${number}번이에요.`:''}`,target:r.target};
   if(r.next==='OPEN_PAYMENT'){const t=won(total(r.after));return {next:'OPEN_PAYMENT',speak:{REVIEW:`모두 ${t}이에요. 맞으면 결제하기를 눌러 주세요.`,PAY:'어떻게 결제하시겠어요?',CARD:`${t}이에요. 화면 아래에 카드를 꽂아 주세요.`,CASH:'현금은 직원이 받아요.'}[r.screen],screen:r.screen}}
   if(r.next==='STAFF')return {next:'STAFF',speak:'직원을 불러 드릴까요?',askedText:heard};

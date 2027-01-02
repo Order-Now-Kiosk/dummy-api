@@ -23,6 +23,7 @@ export function loadContract({slim=false}={}){
  if(!slim)return {ops,schemas,...parts};
  for(const o of ops)delete o.responses;
  const need=used(ops,schemas),states=Object.fromEntries(Object.entries(parts.states).filter(([k])=>k!=='kioskScreen').map(([k,m])=>[k,{transitions:m.transitions.map(({from,event,to})=>({from,event,to}))}]));
- const {about,say,hintBoost,...hints}=parts.hints;
- return {ops:bare(ops),schemas:bare(Object.fromEntries([...need].map(n=>[n,schemas[n]])),true),...parts,states,hints:{...hints,say}};
+ /* phrases 는 받아 적을 때의 힌트다. 더미는 글로 받는다 */
+ const {about,phrases,...hints}=parts.hints;
+ return {ops:bare(ops),schemas:bare(Object.fromEntries([...need].map(n=>[n,schemas[n]])),true),...parts,states,hints};
 }

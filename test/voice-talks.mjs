@@ -118,3 +118,21 @@ export const held=[
  ['korean',['비빔밥 얼마예요?','그거 하나 주세요.'],'bibim x1',''],
  ['korean',['김치찌개 하나 주세요.','김치찌개 말고 된장찌개요.'],'doen x1',''],
 ];
+/* 말뜻을 거꾸로 듣기 쉬운 말. 아니라고 한 것을 담거나, 지나가는 말에 움직이면 안 된다. 메모는 마지막 답의 종류다 */
+export const turned=[
+ ['coffee',['쿠키 하나 주세요.','직원 안 불러도 돼요.'],'cookie x1','RETRY'],
+ ['coffee',['쿠키 하나 주세요.','직원 필요 없어요.'],'cookie x1','RETRY'],
+ ['coffee',['쿠키 하나 주세요.','와플까지 하면 만 원 넘나요?'],'cookie x1','RETRY'],
+ ['coffee',['쿠키 하나 주세요.','크루아상도 시키면 얼마나 돼요?'],'cookie x1','TELL'],
+ ['coffee',['쿠키 하나 주세요.','우리 그냥 나가자.'],'cookie x1','RETRY'],
+ ['coffee',['와플은 싫고 쿠키 주세요.'],'cookie x1','ADD'],
+ ['coffee',['크루아상은 별로고 와플 하나 주세요.'],'waf x1','ADD'],
+ ['coffee',['오렌지 주스 큰 컵 얼음 넣지 말고 하나 주세요.'],'orange ice=x,size=l x1','ADD'],
+ ['coffee',['레몬 에이드 중간 컵으로 얼음은 넣지 마시고 한 잔이요.'],'lemon ice=x,size=m x1','ADD'],
+ ['korean',['김치찌개 하나 주세요.','저 매운 거 못 먹는데.'],'','ASK'],
+ ['korean',['김치찌개 하나 주세요.','저는 매운 걸 못 먹어요.','순한 걸로 주세요.'],'kimchi spicy=s x1','ADD'],
+ ['korean',['순두부찌개 하나 주세요.','안 매운 걸로 주세요.'],'sun spicy=s x1','ADD'],
+ ['korean',['순두부찌개 하나 주세요.','맵지 않게 해 주세요.'],'sun spicy=s x1','ADD'],
+ ['burger',['새우버거 하나 세트 사이다. 됐어요.'],'shr drink=cider,pack=set x1','ADD'],
+ ['burger',['치즈버거 하나 세트 제로 콜라 그게 다예요.'],'cheese drink=zero,pack=set x1','ADD'],
+];
